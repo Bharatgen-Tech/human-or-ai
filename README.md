@@ -73,7 +73,7 @@ By default only each player's **first game** and **fully heard clips** count, so
 
 ### Deploying on Vercel
 
-**Live:** https://human-or-ai-booth.vercel.app (Vercel team *BharatGen Marketing*, project `human-or-ai-booth`, deployed with the Vercel CLI: `vercel deploy --prod`). `ADMIN_TOKEN` is already set; its value is in the project's Environment Variables. Answer storage (Upstash Redis, step 2 below) still needs adding.
+**Live:** https://human-or-ai-booth.vercel.app (Vercel team *BharatGen Marketing*, project `human-or-ai-booth`, deployed with the Vercel CLI: `vercel deploy --prod`). `ADMIN_TOKEN` is already set; its value is in the project's Environment Variables. Answer storage is connected: Upstash for Redis, database `human-or-ai-answers`, Free plan, region iad1 (eviction off, so answers are never dropped).
 
 The repo is ready for Vercel as it is: `vercel.json` serves `public/` and the functions in `api/` handle answers. Answers are stored in **Upstash Redis**, which Vercel offers as a one-click add-on.
 
