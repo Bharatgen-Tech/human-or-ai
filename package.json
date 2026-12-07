@@ -1,0 +1,17 @@
+{
+  "name": "human-or-ai-booth-game",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Human or AI? A booth game where visitors guess whether a voice is a real human or BharatGen TTS.",
+  "scripts": {
+    "start": "node server/server.js",
+    "clips": "node tools/prepare-clips.mjs",
+    "placeholders": "bash tools/make-placeholders.sh",
+    "scoreboard": "node tools/scoreboard.mjs",
+    "test": "node --test test/server.test.mjs",
+    "test:e2e": "node test/game.e2e.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

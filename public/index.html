@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0B4F9C">
+<title>Human or AI? Can you tell AI voice from a real human?</title>
+<meta name="description" content="Listen to 10 voices and guess: human or AI? A BharatGen game.">
+<meta property="og:title" content="Can you tell AI voice from a real human?">
+<meta property="og:description" content="10 voices. Listen and guess. Can you beat my score?">
+<meta property="og:image" content="og-image.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="placeholder-banner" class="banner" hidden>Placeholder audio: replace before the event</div>
+
+<main id="app">
+  <!-- Start -->
+  <section id="screen-start" class="screen active" aria-labelledby="start-title">
+    <div class="brand">
+      <div class="brand-name">BharatGen</div>
+      <div class="brand-tag">GenAI for Bharat, by Bharat</div>
+    </div>
+    <h1 id="start-title">Can you tell AI voice from a real human?</h1>
+    <p class="lead"><span id="start-count">10</span> voices. Listen and guess.</p>
+    <div class="hero-play" aria-hidden="true">
+      <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="48"/><polygon points="40,30 40,70 74,50"/></svg>
+    </div>
+    <p class="hint">Turn your volume up, or use earphones 🎧</p>
+    <button id="btn-start" class="btn primary big" disabled>Loading…</button>
+    <p id="start-error" class="error" hidden></p>
+  </section>
+
+  <!-- Question -->
+  <section id="screen-question" class="screen" aria-labelledby="q-title">
+    <div class="q-head">
+      <h2 id="q-title" class="q-count" aria-live="polite">Question <span id="q-num">1</span> of <span id="q-total">10</span></h2>
+      <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0"><div id="progress-bar"></div></div>
+    </div>
+
+    <button id="btn-play" class="play-btn" aria-label="Play clip">
+      <svg class="icon-play" viewBox="0 0 100 100" aria-hidden="true"><polygon points="38,26 38,74 78,50"/></svg>
+      <svg class="icon-replay" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 22a28 28 0 1 1-26 17" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/><polygon points="14,22 38,28 22,46"/></svg>
+    </button>
+    <div id="wave" class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <p id="q-hint" class="hint">Listen to the whole clip, then choose</p>
+
+    <div class="choices">
+      <button id="btn-human" class="btn choice human" disabled>Human</button>
+      <button id="btn-ai" class="btn choice ai" disabled>AI</button>
+    </div>
+  </section>
+
+  <!-- Score -->
+  <section id="screen-score" class="screen" aria-labelledby="score-title">
+    <h2 id="score-title" class="sr-only">Your result</h2>
+    <p class="score-label">Your score</p>
+    <div class="score-ring"><span id="score-num">0</span><small>/<span id="score-total">10</span></small></div>
+    <p id="score-msg" class="score-msg"></p>
+    <p id="score-sub" class="score-sub"></p>
+
+    <div id="badge" class="badge" hidden>
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="60" cy="60" r="56" fill="#F39C1F"/>
+        <circle cx="60" cy="60" r="46" fill="#0B4F9C"/>
+        <circle cx="54" cy="54" r="18" fill="none" stroke="#fff" stroke-width="6"/>
+        <line x1="67" y1="67" x2="82" y2="82" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+        <path d="M44 54 q4 -8 8 0 t8 0" fill="none" stroke="#F39C1F" stroke-width="3"/>
+      </svg>
+      <div><strong>Voice Detective</strong><span>Badge earned</span></div>
+    </div>
+
+    <div class="actions">
+      <a id="btn-share" class="btn whatsapp" href="#" target="_blank" rel="noopener">Share on WhatsApp</a>
+      <button id="btn-reveal" class="btn secondary">See which were AI</button>
+      <button id="btn-again" class="btn ghost">Play again</button>
+    </div>
+
+    <ol id="reveal" class="reveal" hidden></ol>
+    <p class="footer-brand">BharatGen · GenAI for Bharat, by Bharat</p>
+  </section>
+</main>
+
+<canvas id="confetti" aria-hidden="true"></canvas>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

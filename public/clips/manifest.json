@@ -1,0 +1,125 @@
+{
+  "placeholder": true,
+  "clips": [
+    {
+      "id": "c1e90dac45de6",
+      "file": "c1e90dac45de6.mp3",
+      "source": "human",
+      "seconds": 2.5
+    },
+    {
+      "id": "c78067d1e7323",
+      "file": "c78067d1e7323.mp3",
+      "source": "human",
+      "seconds": 2.5
+    },
+    {
+      "id": "cebce1f3c9312",
+      "file": "cebce1f3c9312.mp3",
+      "source": "tts",
+      "seconds": 2.5
+    },
+    {
+      "id": "ce42196aa705e",
+      "file": "ce42196aa705e.mp3",
+      "source": "human",
+      "seconds": 2.5
+    },
+    {
+      "id": "ce3f49718bace",
+      "file": "ce3f49718bace.mp3",
+      "source": "human",
+      "seconds": 2.5
+    },
+    {
+      "id": "c61f0d7bb4f1b",
+      "file": "c61f0d7bb4f1b.mp3",
+      "source": "tts",
+      "seconds": 2.5
+    },
+    {
+      "id": "c1b004ea6cdac",
+      "file": "c1b004ea6cdac.mp3",
+      "source": "tts",
+      "seconds": 2.5
+    },
+    {
+      "id": "c8b801d73f83d",
+      "file": "c8b801d73f83d.mp3",
+      "source": "tts",
+      "seconds": 2.5
+    },
+    {
+      "id": "c2b4e328c6f19",
+      "file": "c2b4e328c6f19.mp3",
+      "source": "tts",
+      "seconds": 2.5
+    },
+    {
+      "id": "c965083e2147b",
+      "file": "c965083e2147b.mp3",
+      "source": "tts",
+      "seconds": 2.5
+    },
+    {
+      "id": "c0d7cc91f107c",
+      "file": "c0d7cc91f107c.mp3",
+      "source": "human",
+      "seconds": 2.5
+    },
+    {
+      "id": "c663af991e9b0",
+      "file": "c663af991e9b0.mp3",
+      "source": "human",
+      "seconds": 2.5
+    },
+    {
+      "id": "c95d1cc2ef296",
+      "file": "c95d1cc2ef296.mp3",
+      "source": "human",
+      "seconds": 2.5
+    },
+    {
+      "id": "c4eb9e53e4060",
+      "file": "c4eb9e53e4060.mp3",
+      "source": "tts",
+      "seconds": 2.5
+    },
+    {
+      "id": "c3ea795ce7c61",
+      "file": "c3ea795ce7c61.mp3",
+      "source": "tts",
+      "seconds": 2.5
+    },
+    {
+      "id": "c6252f69b7c3f",
+      "file": "c6252f69b7c3f.mp3",
+      "source": "tts",
+      "seconds": 2.5
+    },
+    {
+      "id": "cdb7a4ba88b8e",
+      "file": "cdb7a4ba88b8e.mp3",
+      "source": "human",
+      "seconds": 2.5
+    },
+    {
+      "id": "c2ab215aa33d1",
+      "file": "c2ab215aa33d1.mp3",
+      "source": "human",
+      "seconds": 2.5
+    },
+    {
+      "id": "ce047462439a6",
+      "file": "ce047462439a6.mp3",
+      "source": "human",
+      "seconds": 2.5
+    },
+    {
+      "id": "cef75ba1ac056",
+      "file": "cef75ba1ac056.mp3",
+      "source": "tts",
+      "seconds": 2.5
+    }
+  ]
+}
