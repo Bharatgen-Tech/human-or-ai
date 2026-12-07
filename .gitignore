@@ -3,3 +3,6 @@ data/
 *.log
 .DS_Store
 public/clips/.tmp.mp3
+.vercel/
+.vercel
+.env*

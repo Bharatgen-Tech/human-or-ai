@@ -1,0 +1,7 @@
+# Only the game (public/), the functions (api/, lib/) and vercel.json are deployed.
+test/
+tools/
+server/
+data/
+node_modules/
+*.md

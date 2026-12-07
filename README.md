@@ -73,6 +73,8 @@ By default only each player's **first game** and **fully heard clips** count, so
 
 ### Deploying on Vercel
 
+**Live:** https://human-or-ai-booth.vercel.app (Vercel team *BharatGen Marketing*, project `human-or-ai-booth`, deployed with the Vercel CLI: `vercel deploy --prod`). `ADMIN_TOKEN` is already set; its value is in the project's Environment Variables. Answer storage (Upstash Redis, step 2 below) still needs adding.
+
 The repo is ready for Vercel as it is: `vercel.json` serves `public/` and the functions in `api/` handle answers. Answers are stored in **Upstash Redis**, which Vercel offers as a one-click add-on.
 
 1. In Vercel: **Add New → Project → Import** `tejasdhawade-345/tech-connect-2026`. Leave the framework as *Other*; no build step is needed. Deploy.
@@ -102,7 +104,6 @@ To host the page on a static CDN instead and keep the API elsewhere, set `apiUrl
 - [ ] Real clips in (`npm run clips`), placeholder banner gone
 - [ ] Internal round with ~20 colleagues: check the clips aren't too easy or too hard
 - [ ] Vercel project live with Upstash Redis connected and `ADMIN_TOKEN` set
-- [ ] `og:image` in `public/index.html` changed to the full `https://…/og-image.png` address (WhatsApp previews need it)
 - [ ] QR code points to `…/?ref=booth`; a short link makes it easy to change the target later
 - [ ] Test on iPhone Safari and a low-end Android on mobile data
 - [ ] A few earphones at the booth for the noisy hall
