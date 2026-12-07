@@ -34,7 +34,7 @@ function parseCsv(text) {
 const rows = parseCsv(fs.readFileSync(file, 'utf8'))
   .filter((r) => all || (r.first_game === 'true' && r.heard_full !== 'false'));
 
-const label = { human: 'Real human', tts: 'Our TTS (BharatGen)' };
+const label = { human: 'Real human', tts: 'Sooktam (AI)' };
 const stats = {};
 const players = new Set();
 for (const r of rows) {
@@ -65,5 +65,5 @@ for (const src of ['human', 'tts']) {
 if (stats.tts && stats.human) {
   const t = stats.tts.human / stats.tts.heard;
   const h = stats.human.human / stats.human.heard;
-  console.log(`\nHeadline: visitors judged our AI voice human ${pct(t)} of the time, versus ${pct(h)} for real human voices.`);
+  console.log(`\nHeadline: visitors took Sooktam for a real person ${pct(t)} of the time, versus ${pct(h)} for real human voices.`);
 }

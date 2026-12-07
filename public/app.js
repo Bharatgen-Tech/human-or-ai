@@ -8,6 +8,7 @@
     aiPerGame: [4, 6],
     badgeThreshold: 8,
     shareUrl: null,
+    ttsName: 'Sooktam',
   }, window.GAME_CONFIG || {});
 
   const LS = {
@@ -20,8 +21,8 @@
   const $ = (id) => document.getElementById(id);
   const el = {
     banner: $('placeholder-banner'),
-    start: $('btn-start'), startErr: $('start-error'), startCount: $('start-count'),
-    qNum: $('q-num'), qTotal: $('q-total'), bar: $('progress-bar'), progress: document.querySelector('.progress'),
+    start: $('btn-start'), startErr: $('start-error'),
+    qNum: $('q-num'), qTotal: $('q-total'), steps: $('steps'),
     play: $('btn-play'), wave: $('wave'), qHint: $('q-hint'),
     human: $('btn-human'), ai: $('btn-ai'),
     scoreNum: $('score-num'), scoreTotal: $('score-total'), msg: $('score-msg'), sub: $('score-sub'),
@@ -201,8 +202,8 @@
       index: 0,
     };
     el.qTotal.textContent = game.clips.length;
-    el.progress.setAttribute('aria-valuemax', game.clips.length);
-    el.startCount.textContent = game.clips.length;
+    document.querySelectorAll('[data-count]').forEach((n) => { n.textContent = game.clips.length; });
+    el.steps.innerHTML = game.clips.map(() => '<li></li>').join('');
     return preload(game.clips);
   }
 
@@ -222,12 +223,19 @@
     const clip = game.clips[game.index];
     game.q = { clip, listened: false, failed: false, errors: 0, plays: 0, endedAt: null };
     el.qNum.textContent = game.index + 1;
-    el.bar.style.width = (100 * game.index / game.clips.length) + '%';
-    el.progress.setAttribute('aria-valuenow', game.index);
-    el.qHint.textContent = 'Listen to the whole clip, then choose';
+    paintSteps();
+    el.qHint.textContent = game.index === 0
+      ? 'Tap to play. Listen to the whole clip, then choose.'
+      : 'Playing the next clip…';
     el.human.classList.remove('picked');
     el.ai.classList.remove('picked');
     setQuestionState('ready');
+  }
+
+  function paintSteps() {
+    Array.from(el.steps.children).forEach((li, i) => {
+      li.className = i < game.index ? 'done' : i === game.index ? 'now' : '';
+    });
   }
 
   function playCurrent() {
@@ -238,7 +246,7 @@
       onEnd() {
         if (!q.listened) q.endedAt = performance.now();
         q.listened = true;
-        el.qHint.textContent = 'Human or AI? Tap to choose. Tap ↻ to hear it again.';
+        el.qHint.textContent = 'Choose below. Tap ↻ to hear it again.';
         setQuestionState('answerable');
       },
       onError() {
@@ -247,7 +255,7 @@
         if (q.errors >= 2) q.failed = true;
         el.qHint.textContent = q.failed
           ? 'This clip won’t play. Take your best guess.'
-          : 'Couldn’t play the clip. Tap play to try again.';
+          : 'The clip didn’t play. Tap to try again.';
         setQuestionState('ready');
       },
     });
@@ -300,29 +308,34 @@
     const aiClips = game.answers.filter((a) => a.clip.source === 'tts');
     const fooled = aiClips.filter((a) => a.guess === 'human').length;
 
-    el.bar.style.width = '100%';
+    const tts = CFG.ttsName;
+    const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times');
+    const humansMissed = game.answers.filter((a) => a.clip.source === 'human' && a.guess === 'ai').length;
+    game.index = game.clips.length;
+    paintSteps();
     el.scoreNum.textContent = score;
     el.scoreTotal.textContent = total;
 
     if (score === total) {
-      el.msg.textContent = 'Perfect ears!';
-      el.sub.textContent = 'You spotted every AI voice. Impressive.';
+      el.msg.textContent = 'A perfect score.';
+      el.sub.textContent = `You spotted every ${tts} clip and every real voice.`;
     } else if (score >= CFG.badgeThreshold) {
-      el.msg.textContent = 'You have sharp ears!';
+      el.msg.textContent = 'Sharp ears.';
       el.sub.textContent = fooled
-        ? `Our AI voice still fooled you ${fooled === 1 ? 'once' : fooled + ' times'}.`
-        : 'Our AI voice didn’t fool you once.';
+        ? `${tts} still fooled you ${times(fooled)}.`
+        : `You spotted every ${tts} clip, but took ${humansMissed === 1 ? 'one real person' : humansMissed + ' real people'} for AI.`;
+    } else if (fooled) {
+      el.msg.textContent = `${tts} outdid your ears.`;
+      el.sub.textContent = `You took ${tts} for a real person ${fooled} of ${aiClips.length} times.`;
     } else {
-      el.msg.textContent = 'Our TTS outdid your ears!';
-      el.sub.textContent = fooled
-        ? `You thought our AI voice was human ${fooled} of ${aiClips.length} times.`
-        : 'Real humans had you second-guessing.';
+      el.msg.textContent = 'Real voices fooled you.';
+      el.sub.textContent = `You spotted every ${tts} clip, but took ${humansMissed} real people for AI.`;
     }
     el.badge.hidden = score < CFG.badgeThreshold;
 
     const link = new URL(CFG.shareUrl || (location.origin + location.pathname));
     link.searchParams.set('ref', 'wa');
-    const text = `I scored ${score}/${total} on "Human or AI?" by BharatGen. Can you tell AI voice from a real human? Beat me: ${link.toString()}`;
+    const text = `I scored ${score}/${total} on Human or AI?, BharatGen's listening game. Can you tell a real voice from ${tts}, their AI voice? Try it: ${link.toString()}`;
     el.share.href = 'https://wa.me/?text=' + encodeURIComponent(text);
 
     el.reveal.hidden = true;
@@ -351,13 +364,13 @@
         playClip(a.clip, { onEnd: () => { btn.textContent = '▶'; }, onError: () => { btn.textContent = '▶'; } });
       });
       const mid = document.createElement('div');
-      const truth = document.createElement('div');
-      truth.className = 'truth ' + (isAi ? 'ai' : 'human');
-      truth.textContent = `${i + 1}. ${isAi ? 'AI (BharatGen TTS)' : 'Real human'}`;
-      const yours = document.createElement('div');
+      const tag = document.createElement('span');
+      tag.className = 'tag ' + (isAi ? 'ai' : 'human');
+      tag.textContent = `${i + 1}. ${isAi ? CFG.ttsName + ' (AI)' : 'Real person'}`;
+      const yours = document.createElement('span');
       yours.className = 'yours';
-      yours.textContent = 'You said: ' + (a.guess === 'ai' ? 'AI' : 'Human');
-      mid.append(truth, yours);
+      yours.textContent = 'You said ' + (a.guess === 'ai' ? 'AI' : 'human');
+      mid.append(tag, yours);
       const mark = document.createElement('span');
       mark.className = 'mark ' + (a.correct ? 'ok' : 'no');
       mark.textContent = a.correct ? '✓' : '✗';
@@ -377,7 +390,7 @@
     cv.width = innerWidth * dpr;
     cv.height = innerHeight * dpr;
     ctx.scale(dpr, dpr);
-    const colors = ['#0B4F9C', '#F39C1F', '#ffffff', '#1f9d55', '#ffcc66'];
+    const colors = ['#05539C', '#F59222', '#D6EAFB', '#E6E1D8', '#0A3D73', '#FCDDB8'];
     const bits = Array.from({ length: count }, () => ({
       x: innerWidth / 2 + (Math.random() - 0.5) * innerWidth * 0.3,
       y: innerHeight * 0.35,
@@ -430,10 +443,31 @@
 
   function ready() {
     el.start.disabled = false;
-    el.start.textContent = 'Start';
+    el.start.innerHTML = 'Start listening <span aria-hidden="true">→</span>';
+  }
+
+  // Greeting chip cycles through the same greetings as bharatgen.com.
+  function greet() {
+    const g = $('greet');
+    if (!g || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    const list = [['hi', 'नमस्ते'], ['en', 'Hello'], ['bn', 'নমস্কার'], ['te', 'నమస్కారం'], ['mr', 'नमस्कार'], ['ta', 'வணக்கம்'],
+      ['gu', 'નમસ્તે'], ['kn', 'ನಮಸ್ಕಾರ'], ['ml', 'നമസ്കാരം'], ['or', 'ନମସ୍କାର'], ['pa', 'ਸਤ ਸ੍ਰੀ ਅਕਾਲ'], ['as', 'নমস্কাৰ']];
+    let i = 0;
+    setInterval(() => {
+      g.classList.add('out');
+      setTimeout(() => {
+        i = (i + 1) % list.length;
+        g.lang = list[i][0];
+        g.textContent = list[i][1];
+        g.classList.remove('out');
+      }, 300);
+    }, 2200);
   }
 
   function init() {
+    document.querySelectorAll('[data-tts]').forEach((n) => { n.textContent = CFG.ttsName; });
+    document.querySelectorAll('[data-badge]').forEach((n) => { n.textContent = CFG.badgeThreshold; });
+    greet();
     fetch('clips/manifest.json', { cache: 'no-cache' })
       .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
       .then((m) => {

@@ -15,4 +15,7 @@ window.GAME_CONFIG = {
 
   // Link used in the WhatsApp message. null means "this page's own address".
   shareUrl: null,
+
+  // Name of the AI voice, as shown to players (BharatGen's text-to-speech model family).
+  ttsName: 'Sooktam',
 };

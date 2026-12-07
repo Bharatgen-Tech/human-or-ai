@@ -3,9 +3,13 @@ Design assets for Tech Connect 2026
 
 ## Human or AI? Booth game
 
-Visitors scan a QR code at the BharatGen booth, hear 10 short voice clips on their phone, and guess for each one: **Human** or **AI**. At the end they get a score, confetti, a *Voice Detective* badge at 8/10 or more, a WhatsApp share button, and a reveal of which clips were AI.
+Visitors scan a QR code at the BharatGen booth, hear 10 short voice clips on their phone, and guess for each one: **Human** or **AI**. At the end they get a score, confetti, a *Voice Detective* badge at 8/10 or more, a WhatsApp share button, a reveal of which clips were AI, and a link to the Sooktam page on bharatgen.com.
 
-Phase 1 compares two sources only: **real human** recordings and **BharatGen TTS**, both in Indian English.
+Phase 1 compares two sources only: **real human** recordings and **Sooktam**, BharatGen's text-to-speech model, both in Indian English. The model name shown to players is set by `ttsName` in `public/config.js`.
+
+### Look and wording
+
+The game follows bharatgen.com: the BharatGen logo, Bricolage Grotesque headings and Inter body text (served from `public/brand/`), neel blue `#05539C` and kesar saffron `#F59222`, charcoal headings, the hand-drawn saffron underline, pill buttons, the rotating greeting chip, the stone colour of the Sooktam card, and the site's plain, factual tone. The Sooktam description is the site's own wording.
 
 ### Try it locally
 
@@ -63,11 +67,27 @@ npm run scoreboard -- results.csv
 
 Prints, per source, how often listeners judged it human, with a 95% range, and the headline line:
 
-> Visitors judged our AI voice human **X%** of the time, versus **Y%** for real human voices.
+> Visitors took Sooktam for a real person **X%** of the time, versus **Y%** for real human voices.
 
 By default only each player's **first game** and **fully heard clips** count, so repeat players and broken clips don't skew the number. Add `--all` to count everything.
 
-### Hosting (to be decided)
+### Deploying on Vercel
+
+The repo is ready for Vercel as it is: `vercel.json` serves `public/` and the functions in `api/` handle answers. Answers are stored in **Upstash Redis**, which Vercel offers as a one-click add-on.
+
+1. In Vercel: **Add New → Project → Import** `tejasdhawade-345/tech-connect-2026`. Leave the framework as *Other*; no build step is needed. Deploy.
+2. **Storage → Create Database → Upstash for Redis**, connect it to this project. This adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` for you.
+3. **Settings → Environment Variables**: add `ADMIN_TOKEN` (any long secret, used to download the CSV).
+4. Redeploy so the new settings take effect.
+5. If the game lives on a branch other than `main`, either set it as the production branch (**Settings → Git**) or merge it. Preview deployments sit behind Vercel's login by default, which would block visitors.
+
+Until step 2 is done the game still plays: answers stay queued on each phone and are sent once storage is connected.
+
+Check it worked: `https://<your-app>.vercel.app/api/scoreboard` should return JSON, and `…/api/results.csv?token=<ADMIN_TOKEN>` downloads the answers.
+
+From a laptop with the Vercel CLI, `npx vercel --prod` in this folder deploys the same thing.
+
+### Other hosting
 
 `server/server.js` is a dependency-free Node server that serves the game and stores answers in `data/answers.jsonl`. It runs as-is on any small VM or Node host (Render, Railway, Fly.io, a company server):
 
@@ -81,7 +101,7 @@ To host the page on a static CDN instead and keep the API elsewhere, set `apiUrl
 
 - [ ] Real clips in (`npm run clips`), placeholder banner gone
 - [ ] Internal round with ~20 colleagues: check the clips aren't too easy or too hard
-- [ ] Hosting chosen, HTTPS on, `ADMIN_TOKEN` set
+- [ ] Vercel project live with Upstash Redis connected and `ADMIN_TOKEN` set
 - [ ] `og:image` in `public/index.html` changed to the full `https://…/og-image.png` address (WhatsApp previews need it)
 - [ ] QR code points to `…/?ref=booth`; a short link makes it easy to change the target later
 - [ ] Test on iPhone Safari and a low-end Android on mobile data
@@ -90,15 +110,17 @@ To host the page on a static CDN instead and keep the API elsewhere, set `apiUrl
 ### Tests
 
 ```bash
-npm test            # server: saving, duplicates, CSV, scoreboard, file access
+npm test            # Node server and Vercel functions: saving, duplicates, CSV, scoreboard, file access
 npm run test:e2e    # plays two full games in a phone-sized browser (needs Playwright)
 ```
 
 ### Files
 
 ```
-public/            the game (index.html, app.js, styles.css, config.js, clips/)
-server/server.js   reference server: static files + answers API
+public/            the game (index.html, app.js, styles.css, config.js, clips/, brand/)
+api/               Vercel functions: answers, scoreboard, results.csv
+lib/               shared answer logic and Upstash Redis storage
+server/server.js   standalone Node server for any other host
 tools/             prepare-clips, placeholders, scoreboard, share image
 test/              server tests and end-to-end test
 ```

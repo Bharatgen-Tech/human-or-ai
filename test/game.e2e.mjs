@@ -77,7 +77,7 @@ try {
   await page.locator('#screen-score.active').waitFor();
   assert.equal(await page.textContent('#score-num'), '0');
   assert.equal(await page.isVisible('#badge'), false, 'no badge below 8/10');
-  assert.equal(await page.textContent('#score-msg'), 'Our TTS outdid your ears!');
+  assert.equal(await page.textContent('#score-msg'), 'Sooktam outdid your ears.');
   if (shots) { await page.waitForTimeout(3800); await page.screenshot({ path: path.join(shots, '5-low-score.png') }); }
 
   assert.deepEqual(errors, []);

@@ -73,7 +73,7 @@ test('data survives a restart, without duplicates', async () => {
 test('serves the game but not files outside public/', async () => {
   const r = await fetch(base + '/');
   assert.equal(r.status, 200);
-  assert.match(await r.text(), /Can you tell AI voice/);
+  assert.match(await r.text(), /Human or AI\?/);
   for (const p of ['/..%2fserver%2fserver.js', '/%2e%2e/server/server.js', '/../data/answers.jsonl']) {
     const res = await fetch(base + p);
     assert.ok(res.status === 403 || res.status === 404, `${p} -> ${res.status}`);
