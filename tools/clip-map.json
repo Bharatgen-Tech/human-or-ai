@@ -1,0 +1,102 @@
+{
+  "cacf56869a0b1": {
+    "source": "human",
+    "original": "IISc_IndicTIMIT_F11_263.wav",
+    "seconds_in": 3.6
+  },
+  "c02e4d75bb168": {
+    "source": "human",
+    "original": "IISc_IndicTIMIT_F18_1464.wav",
+    "seconds_in": 3.7
+  },
+  "ca14211a2442f": {
+    "source": "human",
+    "original": "IISc_IndicTIMIT_F36_577.wav",
+    "seconds_in": 4.5
+  },
+  "cf651d13e61e2": {
+    "source": "human",
+    "original": "IISc_IndicTIMIT_F41_1932.wav",
+    "seconds_in": 3.5
+  },
+  "ceaff6430da55": {
+    "source": "human",
+    "original": "IISc_IndicTIMIT_M14_1522.wav",
+    "seconds_in": 3.2
+  },
+  "c5841d26c8d67": {
+    "source": "human",
+    "original": "IISc_IndicTIMIT_M21_1916.wav",
+    "seconds_in": 3.7
+  },
+  "c974a6507d663": {
+    "source": "human",
+    "original": "IISc_IndicTIMIT_M22_811.wav",
+    "seconds_in": 5.4
+  },
+  "cf892070d89fe": {
+    "source": "human",
+    "original": "IISc_IndicTIMIT_M25_1504.wav",
+    "seconds_in": 10.8
+  },
+  "ca2ae6ba4dfe9": {
+    "source": "human",
+    "original": "IISc_IndicTIMIT_M2_1130.wav",
+    "seconds_in": 4.5
+  },
+  "cdef24c84a929": {
+    "source": "human",
+    "original": "IISc_IndicTIMIT_M39_576.wav",
+    "seconds_in": 10.6
+  },
+  "ce97a25ba74e4": {
+    "source": "tts",
+    "original": "IISc_IndicTIMIT_F13_147.wav",
+    "seconds_in": 8.3
+  },
+  "c529a0788548b": {
+    "source": "tts",
+    "original": "IISc_IndicTIMIT_F15_2030.wav",
+    "seconds_in": 4.4
+  },
+  "c5846c95b986b": {
+    "source": "tts",
+    "original": "IISc_IndicTIMIT_F24_378.wav",
+    "seconds_in": 3.1
+  },
+  "c23286c8bf365": {
+    "source": "tts",
+    "original": "IISc_IndicTIMIT_F25_302.wav",
+    "seconds_in": 2.3
+  },
+  "c8c2381b97eb2": {
+    "source": "tts",
+    "original": "IISc_IndicTIMIT_F32_1852.wav",
+    "seconds_in": 1.9
+  },
+  "cdf07030042ac": {
+    "source": "tts",
+    "original": "IISc_IndicTIMIT_F33_1260.wav",
+    "seconds_in": 6.1
+  },
+  "c45f4397c72e2": {
+    "source": "tts",
+    "original": "IISc_IndicTIMIT_M14_2158.wav",
+    "seconds_in": 6.6
+  },
+  "cc28ddc0aaa12": {
+    "source": "tts",
+    "original": "IISc_IndicTIMIT_M23_955.wav",
+    "seconds_in": 5.1
+  },
+  "c61104c993ba0": {
+    "source": "tts",
+    "original": "IISc_IndicTIMIT_M2_378.wav",
+    "seconds_in": 4.8
+  },
+  "c3f4f0582657c": {
+    "source": "tts",
+    "original": "IISc_IndicTIMIT_M35_1337.wav",
+    "seconds_in": 5.2
+  }
+}

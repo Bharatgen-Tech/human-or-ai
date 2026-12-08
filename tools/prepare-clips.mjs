@@ -5,8 +5,8 @@
 //   node tools/prepare-clips.mjs <input-folder>
 //
 // The input folder needs two sub-folders:
-//   <input-folder>/human/   real human recordings
-//   <input-folder>/tts/     BharatGen TTS output
+//   <input-folder>/human/        real human recordings
+//   <input-folder>/tts/ (or ai/) BharatGen TTS output
 // Any audio format ffmpeg reads works (wav, mp3, m4a, ogg, flac...).
 //
 // Name a recording after its sentence (for example s07.wav) when the human and the TTS
@@ -15,6 +15,7 @@
 // Each clip is trimmed of leading/trailing silence, set to the same loudness (-16 LUFS),
 // made mono 44.1 kHz and encoded as 64 kbps MP3. Output names are opaque hashes, so the
 // file name never gives the answer away. Existing clips in public/clips are replaced.
+// tools/clip-map.json records which original file each clip came from (not deployed).
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -49,10 +50,11 @@ function duration(file) {
 
 const jobs = [];
 for (const source of SOURCES) {
-  const dir = path.join(input, source);
+  let dir = path.join(input, source);
+  if (source === 'tts' && !fs.existsSync(dir)) dir = path.join(input, 'ai');
   if (!fs.existsSync(dir)) { console.error(`Missing folder: ${dir}`); process.exit(1); }
   for (const name of fs.readdirSync(dir).sort()) {
-    if (AUDIO.test(name)) jobs.push({ source, file: path.join(dir, name), script: path.parse(name).name.toLowerCase() });
+    if (AUDIO.test(name) && !name.startsWith('.')) jobs.push({ source, file: path.join(dir, name), script: path.parse(name).name.toLowerCase() });
   }
 }
 if (!jobs.length) { console.error('No audio files found.'); process.exit(1); }
@@ -67,6 +69,7 @@ const bySource = Object.fromEntries(SOURCES.map((s) => [s, new Set(jobs.filter((
 const shared = (script) => SOURCES.every((s) => bySource[s].has(script));
 
 const clips = [];
+const originals = {};
 for (const j of jobs) {
   const tmp = path.join(OUT, '.tmp.mp3');
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', j.file, '-af', FILTER, '-ac', '1', '-ar', '44100', '-b:a', '64k', tmp]);
@@ -77,6 +80,7 @@ for (const j of jobs) {
   const clip = { id, file: id + '.mp3', source: j.source, seconds: secs };
   if (shared(j.script)) clip.script = j.script;
   clips.push(clip);
+  originals[id] = { source: j.source, original: path.basename(j.file), seconds_in: duration(j.file) };
   console.log(`${j.source.padEnd(5)} ${path.basename(j.file).padEnd(28)} -> ${clip.file}  ${secs}s`);
 }
 
@@ -87,12 +91,13 @@ for (let i = clips.length - 1; i > 0; i--) {
 }
 
 fs.writeFileSync(path.join(OUT, 'manifest.json'), JSON.stringify({ placeholder: false, clips }, null, 2) + '\n');
+fs.writeFileSync(path.join(ROOT, 'tools', 'clip-map.json'), JSON.stringify(originals, null, 2) + '\n');
 
 const count = (s) => clips.filter((c) => c.source === s).length;
 const lens = clips.map((c) => c.seconds);
 console.log(`\n${clips.length} clips: ${count('human')} human, ${count('tts')} TTS. Length ${Math.min(...lens)}–${Math.max(...lens)} s.`);
 if (count('human') < 6 || count('tts') < 6) {
-  console.warn('Warning: aim for at least 10 clips per source so repeat players hear new voices.');
+  console.warn('Warning: aim for at least 10 clips per source, so each game is a fresh mix.');
 }
 const short = clips.filter((c) => c.seconds < 3 || c.seconds > 12);
 if (short.length) console.warn(`Warning: ${short.length} clip(s) are outside 3–12 s; 5–8 s works best.`);
