@@ -16,6 +16,7 @@ const { server } = createServer({ dataDir, adminToken: 't' });
 await new Promise((r) => server.listen(0, r));
 const base = `http://127.0.0.1:${server.address().port}/`;
 const manifest = JSON.parse(fs.readFileSync(new URL('../public/clips/manifest.json', import.meta.url)));
+const voiceOf = new Map(manifest.clips.map((c) => [c.id, c.voice || c.id]));
 
 const browser = await chromium.launch({ args: ['--autoplay-policy=user-gesture-required'] });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: shots ? 2 : 1 });
@@ -36,26 +37,63 @@ async function enterName(name) {
   await page.press('#name-input', 'Enter');
 }
 
+const clockText = () => page.textContent('#clock');
+const clockPaused = () => page.evaluate(() => document.getElementById('clock-wrap').classList.contains('paused'));
+const setRate = (r) => page.evaluate((r) => { const a = window.__hoa.audio; a.defaultPlaybackRate = r; a.playbackRate = r; }, r);
+
 // Plays one game; `rightUntil` = how many answers (from the first) are correct. Uses the keyboard for odd clips.
-async function play(rightUntil) {
-  await page.evaluate(() => { const a = window.__hoa.audio; a.defaultPlaybackRate = 16; a.playbackRate = 16; });
+// With checks: answers clip 1 while it is still playing (clock paused), and replays clip 2 (clock keeps running).
+async function play(rightUntil, { checks = false } = {}) {
+  await setRate(checks ? 1 : 16);
+  await page.locator('#btn-go:not([disabled])').waitFor({ timeout: 15000 });
   await page.click('#btn-go');
   const clips = await page.evaluate(() => window.__hoa.game.clips.map((c) => ({ id: c.id, source: c.source })));
   assert.equal(clips.length, 10);
-  assert.equal(new Set(clips.map((c) => c.id)).size, 10, 'no clip twice in a game');
-  for (const c of clips) assert.ok(manifest.clips.some((m) => m.id === c.id && m.source === c.source));
+  assert.equal(new Set(clips.map((c) => voiceOf.get(c.id))).size, 10, 'no voice twice in a game (not even its twin)');
+  for (const c of clips) assert.ok(manifest.clips.some((m) => m.id === c.id && m.source === c.source), 'labels unchanged');
   for (let i = 0; i < 10; i++) {
-    if (i === 0) assert.equal(await page.locator('#btn-human').isDisabled(), true, 'locked until the clip ends');
-    await page.locator('#btn-human:not([disabled])').waitFor({ timeout: 15000 });
-    if (i === 3) { await fits('question'); await shot('3-question'); }
     const right = clips[i].source === 'tts' ? 'ai' : 'human';
     const guess = i < rightUntil ? right : (right === 'ai' ? 'human' : 'ai');
+    if (i === 0) {
+      assert.equal(await page.locator('#btn-human').isDisabled(), false, 'answer buttons work from the start');
+      assert.equal(await page.locator('#btn-ai').isDisabled(), false);
+    }
+    if (checks && i === 0) {
+      await page.waitForTimeout(500);
+      assert.equal(await page.evaluate(() => !window.__hoa.audio.paused), true, 'clip 1 still playing');
+      assert.equal(await clockPaused(), true, 'clock paused during the first play');
+      assert.equal(await clockText(), '0:00.0');
+      await page.click('#btn-' + guess); // answer mid-clip
+      await setRate(16);
+      continue;
+    }
+    if (checks && i === 1) {
+      await page.locator('#clock-wrap:not(.paused)').waitFor({ timeout: 15000 });
+      await page.waitForTimeout(300);
+      await setRate(1);
+      await page.keyboard.press('r'); // replay
+      await page.waitForTimeout(100);
+      const t1 = await clockText();
+      assert.equal(await page.evaluate(() => !window.__hoa.audio.paused), true, 'replaying');
+      assert.equal(await clockPaused(), false, 'a replay does not pause the clock');
+      await page.waitForTimeout(400);
+      assert.ok((await clockText()) > t1, 'clock runs during the replay');
+      await setRate(16);
+    }
+    if (i === 3) { await fits('question'); await shot('3-question'); }
+    await page.locator('#clock-wrap:not(.paused)').waitFor({ timeout: 15000 }); // first play over
     if (i % 2) await page.keyboard.press(guess === 'ai' ? 'a' : 'h');
     else await page.click('#btn-' + guess);
   }
   await page.locator('#screen-score.active').waitFor();
   return clips;
 }
+
+const csv = async (p) => {
+  const [head, ...lines] = (await (await fetch(base + p)).text()).trim().split('\n');
+  const cols = head.split(',');
+  return lines.map((l) => Object.fromEntries(l.split(',').map((v, i) => [cols[i], v])));
+};
 
 try {
   await page.goto(base + '?ref=booth');
@@ -66,7 +104,8 @@ try {
 
   // Name checks.
   await enterName('   ');
-  assert.match(await page.textContent('#name-error'), /type your first name/);
+  assert.equal(await page.textContent('label[for=name-input]'), 'What should we call you?');
+  assert.match(await page.textContent('#name-error'), /what to call you/);
   await enterName('Asha2');
   assert.match(await page.textContent('#name-error'), /letters only/);
 
@@ -77,7 +116,7 @@ try {
   assert.equal(await page.locator('.rules li').count(), 4);
   await fits('howto');
   await shot('2-howto');
-  const clips1 = await play(8);
+  const clips1 = await play(8, { checks: true });
   assert.equal(await page.textContent('#score-num'), '8');
   assert.equal(await page.isVisible('#badge'), true, 'badge at 8/10');
   assert.equal(await page.locator('#reveal li').count(), 10, 'every answer shown');
@@ -91,6 +130,15 @@ try {
 
   await page.click('#btn-end');
   await page.locator('#screen-high.active').waitFor();
+  // The time saved is the clock: the sum of each clip's time from the end of its first play to the answer.
+  const rows1 = (await csv('api/results.csv?token=t')).sort((a, b) => a.position - b.position);
+  assert.equal(rows1.length, 10);
+  assert.deepEqual([rows1[0].heard_full, rows1[0].clock_ms, rows1[0].ms_to_answer], ['false', '0', ''], 'clip 1 answered mid-play: no time');
+  assert.equal(rows1[1].replays, '1');
+  assert.ok(Number(rows1[1].clock_ms) >= 700, 'clip 2 counts its replay time');
+  const ms1 = Number((await csv('api/scores.csv?token=t'))[0].ms);
+  const sum = rows1.reduce((t, r) => t + Number(r.clock_ms), 0);
+  assert.ok(Math.abs(sum - ms1) <= 10, `clock ${ms1} = sum of clips ${sum}`);
   assert.equal(await page.textContent('#high-title'), 'New high score!');
   assert.equal(await page.textContent('#high-num'), '8');
   assert.equal(await page.textContent('#high-name'), 'Asha');
@@ -113,7 +161,8 @@ try {
   await enterName('Ravi');
   await page.locator('#screen-howto.active').waitFor();
   const clips2 = await play(0);
-  assert.notDeepEqual(clips2.map((c) => c.id), clips1.map((c) => c.id), 'a new random set and order each game');
+  const v1 = new Set(clips1.map((c) => voiceOf.get(c.id)));
+  assert.ok(clips2.every((c) => !v1.has(voiceOf.get(c.id))), 'the next game gets 10 different voices');
   assert.equal(await page.textContent('#score-num'), '0');
   assert.equal(await page.isVisible('#badge'), false, 'no badge below 8/10');
   assert.equal(await page.textContent('#score-msg'), 'Sooktam outdid your ears.');
@@ -128,9 +177,14 @@ try {
   await page.click('#btn-challenge');
   await page.locator('#screen-start.active').waitFor();
   await page.route('**/api/players', (r) => r.abort());
+  await page.route('**/api/deal', (r) => r.abort());
   await enterName('Meera');
   await page.locator('#screen-howto.active').waitFor();
+  await page.locator('#btn-go:not([disabled])').waitFor({ timeout: 15000 });
+  assert.equal(await page.evaluate(() => window.__hoa.game.deck), 'local', 'offline: this laptop deals its own clips');
+  assert.equal(await page.evaluate(() => window.__hoa.game.clips.length), 10);
   await page.unroute('**/api/players');
+  await page.unroute('**/api/deal');
   await page.evaluate(() => window.__hoa.jobs.flush());
   await page.waitForFunction(() => window.__hoa.jobs.items.length === 0, null, { timeout: 10000 });
   const taken = await fetch(base + 'api/players', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Meera', player_id: 'x', game_id: 'x' }) });
@@ -152,7 +206,7 @@ try {
   assert.equal(sb.all_games.answers, 20);
 
   assert.deepEqual(errors, []);
-  console.log('e2e: names, how-to, timed 8/10 and 0/10 games, score + answers, high score, challenge, leaderboard, offline claim, quit.');
+  console.log('e2e: names, how-to, answering mid-clip, paused clock, replays, shared deck, 8/10 and 0/10 games, score + answers, high score, challenge, leaderboard, offline claim + deal, quit.');
 } finally {
   await browser.close();
   server.close();

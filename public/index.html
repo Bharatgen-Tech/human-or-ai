@@ -38,13 +38,13 @@
       <h1 id="start-title" class="title"><span class="k">Human</span> or <span class="ul">AI?<svg viewBox="0 0 300 18" preserveAspectRatio="none" aria-hidden="true"><path d="M4 12 C 60 4, 120 16, 180 9 S 270 6, 296 10"/></svg></span></h1>
       <p class="lede">Can you tell a real voice from <strong data-tts>Sooktam</strong>, BharatGen’s text-to-speech model? Listen to <span data-count>10</span> voices, call each one, and beat the high score.</p>
       <form id="name-form" class="name-form" novalidate autocomplete="off">
-        <label for="name-input">Your first name</label>
+        <label for="name-input">What should we call you?</label>
         <div class="name-row">
-          <input id="name-input" name="name" type="text" maxlength="24" placeholder="e.g. Priya" autocomplete="off" autocapitalize="words" spellcheck="false" aria-describedby="name-error name-note" disabled>
+          <input id="name-input" name="name" type="text" maxlength="24" placeholder="Your first name, e.g. Priya" autocomplete="off" autocapitalize="words" spellcheck="false" aria-describedby="name-error name-note" disabled>
           <button id="btn-start" class="btn big" type="submit" disabled>Loading…</button>
         </div>
         <p id="name-error" class="error" role="alert" hidden></p>
-        <p id="name-note" class="fineprint">One game per name. Your first name and score appear on the leaderboard.</p>
+        <p id="name-note" class="fineprint">One game per name. This name and your score appear on the leaderboard.</p>
       </form>
     </div>
 
@@ -71,12 +71,12 @@
     <h2 id="howto-title" class="h-big">Hi <span id="howto-name"></span>, here’s how it works</h2>
     <ol class="rules">
       <li><span class="n" aria-hidden="true">1</span><div><strong>You’ll hear <span data-count>10</span> voices, one at a time.</strong><span>Some are real people. Some are <span data-tts>Sooktam</span>, BharatGen’s AI voice.</span></div></li>
-      <li><span class="n" aria-hidden="true">2</span><div><strong>Listen to the whole clip.</strong><span>The answer buttons unlock when it ends. You can play it again.</span></div></li>
-      <li><span class="n" aria-hidden="true">3</span><div><strong>Choose Human or AI.</strong><span>Click a button, or press <kbd>H</kbd> or <kbd>A</kbd> on the keyboard.</span></div></li>
-      <li><span class="n" aria-hidden="true">4</span><div><strong>The clock starts with the first voice.</strong><span>Highest score tops the leaderboard. If scores tie, the faster time wins.</span></div></li>
+      <li><span class="n" aria-hidden="true">2</span><div><strong>Choose Human or AI whenever you’re ready.</strong><span>Even while the voice is playing. Click a button, or press <kbd>H</kbd> or <kbd>A</kbd>.</span></div></li>
+      <li><span class="n" aria-hidden="true">3</span><div><strong>The clock waits while each voice plays the first time.</strong><span>Once it ends, the clock runs until you answer. Replays (<kbd>R</kbd>) don’t stop it.</span></div></li>
+      <li><span class="n" aria-hidden="true">4</span><div><strong>Highest score tops the leaderboard.</strong><span>If scores tie, the faster time wins.</span></div></li>
     </ol>
     <p class="hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>Put the headphones on, or turn the volume up.</p>
-    <button id="btn-go" class="btn big">Start the clock <span aria-hidden="true">→</span></button>
+    <button id="btn-go" class="btn big" disabled>Getting your voices…</button>
   </section>
 
   <!-- 3. Question -->
@@ -84,7 +84,7 @@
     <div class="q-head">
       <h2 id="q-title" class="eyebrow" aria-live="polite">Clip <span id="q-num">1</span> of <span id="q-total">10</span></h2>
       <ol id="steps" class="steps" aria-hidden="true"></ol>
-      <span class="clock" role="timer" aria-label="Time"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/></svg><span id="clock">0:00.0</span></span>
+      <span id="clock-wrap" class="clock paused" role="timer" aria-label="Time"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2.5h5"/></svg><span id="clock">0:00.0</span><span class="clock-state" id="clock-state">paused</span></span>
     </div>
 
     <div class="q-body">
@@ -94,16 +94,16 @@
           <svg class="icon-replay" viewBox="0 0 100 100" aria-hidden="true"><path d="M27 40a26 26 0 1 1-1 21" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><path d="M18 22l3 24 22-8z"/></svg>
         </button>
         <div id="wave" class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <p id="q-hint" class="q-hint">Listen to the whole clip, then choose.</p>
+        <p id="q-hint" class="q-hint">Listening… the clock is paused.</p>
       </div>
 
       <div class="decide">
         <p class="ask">Was that a real person, or AI?</p>
         <div class="choices">
-          <button id="btn-human" class="choice human" disabled><span class="c-main">Human</span><span class="c-sub">a real person</span><kbd aria-hidden="true">H</kbd></button>
-          <button id="btn-ai" class="choice ai" disabled><span class="c-main">AI</span><span class="c-sub">text-to-speech</span><kbd aria-hidden="true">A</kbd></button>
+          <button id="btn-human" class="choice human"><span class="c-main">Human</span><span class="c-sub">a real person</span><kbd aria-hidden="true">H</kbd></button>
+          <button id="btn-ai" class="choice ai"><span class="c-main">AI</span><span class="c-sub">text-to-speech</span><kbd aria-hidden="true">A</kbd></button>
         </div>
-        <p class="keys">Press <kbd>R</kbd> to play the clip again.</p>
+        <p class="keys">Answer any time. Press <kbd>R</kbd> to play the clip again.</p>
       </div>
     </div>
     <button id="btn-quit" class="link-btn quiet" type="button">Quit game</button>
@@ -163,6 +163,7 @@
 
 <canvas id="confetti" aria-hidden="true"></canvas>
 <script src="config.js"></script>
+<script src="deck.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

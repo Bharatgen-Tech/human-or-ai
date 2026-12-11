@@ -1,5 +1,7 @@
 /* Human or AI? Booth game for a laptop. Plain JS, no build step.
-   Flow: name + leaderboard -> how to play -> 10 clips (timed) -> score and answers -> high score -> next player. */
+   Flow: name + leaderboard -> how to play -> 10 clips (timed) -> score and answers -> high score -> next player.
+   Clips come from a deck shared by every laptop (deck.js), so neighbouring games never get the same voice.
+   The clock only runs from the end of each clip's first play until the answer. */
 (function () {
   'use strict';
 
@@ -19,6 +21,7 @@
     names: 'hoa_names',          // names already used on this laptop
     scores: 'hoa_scores',        // scores from this laptop, for the leaderboard while offline
     epoch: 'hoa_epoch',          // changes when the leaderboard is reset on the server
+    deck: 'hoa_deck',            // this laptop's own deck, used only when the server can't be reached
   };
 
   const $ = (id) => document.getElementById(id);
@@ -27,7 +30,7 @@
     form: $('name-form'), name: $('name-input'), start: $('btn-start'), nameErr: $('name-error'),
     board: $('board'), boardEmpty: $('board-empty'), boardCount: $('board-count'),
     howtoName: $('howto-name'), go: $('btn-go'),
-    qNum: $('q-num'), qTotal: $('q-total'), steps: $('steps'), clock: $('clock'),
+    qNum: $('q-num'), qTotal: $('q-total'), steps: $('steps'), clock: $('clock'), clockWrap: $('clock-wrap'),
     play: $('btn-play'), wave: $('wave'), qHint: $('q-hint'),
     human: $('btn-human'), ai: $('btn-ai'), quit: $('btn-quit'),
     scoreName: $('score-name'), scoreNum: $('score-num'), scoreTotal: $('score-total'),
@@ -49,15 +52,6 @@
   function uid() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
     return 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-  }
-
-  function shuffle(arr) {
-    const a = arr.slice();
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
   }
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -271,23 +265,44 @@
 
   /* ---------- clips ---------- */
 
-  let manifest = [];
+  let manifest = { version: 'v0', clips: [] };
   const blobUrls = new Map(); // clip id -> object URL once preloaded
+  const gameSize = () => Math.min(CFG.gameLength, HoaDeck.voiceCount(manifest.clips));
 
-  // Ten clips drawn at random from all of them, human and AI mixed, in a random order.
-  // (If two clips are the same sentence read by a person and by the AI, only one of them is used.)
-  function pickClips() {
-    const used = new Set();
-    const out = [];
-    for (const c of shuffle(manifest)) {
-      if (out.length >= CFG.gameLength) break;
-      if (c.script) {
-        if (used.has(c.script)) continue;
-        used.add(c.script);
-      }
-      out.push(c);
+  // The clips for one game. The server hands out the next places in the shared deck, so games
+  // started on different laptops at the same moment still get different voices. If the server can't
+  // be reached, this laptop deals from its own deck (games on this laptop still never repeat soon).
+  async function dealClips() {
+    const count = gameSize();
+    if (API) {
+      try {
+        const res = await request('/deal', { method: 'POST', body: { version: manifest.version, count }, timeout: 4000 });
+        if (res.ok) {
+          const d = await res.json();
+          if (d.seed && Number.isInteger(d.start)) {
+            return { clips: HoaDeck.deal(manifest.clips, d.seed, d.start, count), deck: 'shared' };
+          }
+        }
+      } catch (e) { /* offline: use this laptop's deck */ }
     }
-    return out;
+    const local = store(LS.deck) || {};
+    if (!local.seed) local.seed = uid();
+    const pos = (local.pos && local.pos[manifest.version]) || 0;
+    local.pos = { [manifest.version]: pos + count };
+    store(LS.deck, local);
+    return { clips: HoaDeck.deal(manifest.clips, 'local-' + local.seed, pos, count), deck: 'local' };
+  }
+
+  // Fills the browser's cache with every clip, two at a time, so later games start at once
+  // and still work if the network drops.
+  function warmCache(clips) {
+    const list = HoaDeck.shuffle(clips, Math.random);
+    const next = () => {
+      const c = list.pop();
+      if (!c) return;
+      fetch('clips/' + c.file).then((r) => r.blob()).catch(() => {}).then(() => setTimeout(next, 100));
+    };
+    next(); next();
   }
 
   function preload(clips) {
@@ -306,11 +321,13 @@
 
   const audio = new Audio();
   audio.preload = 'auto';
+  let onAudioStart = null;
   let onAudioEnd = null;
   let onAudioError = null;
 
-  function playClip(clip, { onEnd, onError } = {}) {
+  function playClip(clip, { onStart, onEnd, onError } = {}) {
     audio.pause();
+    onAudioStart = onStart || null;
     onAudioEnd = onEnd || null;
     onAudioError = onError || null;
     if (audio.dataset.clip !== clip.id) {
@@ -321,7 +338,8 @@
     const p = audio.play();
     if (p && p.catch) p.catch(() => { if (onAudioError) onAudioError(); });
   }
-  function stopAudio() { onAudioEnd = null; onAudioError = null; audio.pause(); }
+  function stopAudio() { onAudioStart = null; onAudioEnd = null; onAudioError = null; audio.pause(); }
+  audio.addEventListener('playing', () => { if (onAudioStart) onAudioStart(); });
   audio.addEventListener('ended', () => { if (onAudioEnd) onAudioEnd(); });
   audio.addEventListener('error', () => { if (onAudioError) onAudioError(); });
 
@@ -331,10 +349,9 @@
   let clockTimer = null;
 
   function newGame(n) {
-    const clips = pickClips();
     return {
-      id: uid(), playerId: uid(), name: n.name, key: n.key,
-      clips, answers: [], index: 0, q: null, startedAt: null, ms: null, saved: false,
+      id: uid(), playerId: uid(), name: n.name, key: n.key, clips: [], deck: null,
+      answers: [], index: 0, q: null, started: false, clockMs: 0, clockSince: null, ms: null, saved: false,
     };
   }
 
@@ -345,7 +362,7 @@
     if (!n) {
       return nameError(el.name.value.trim()
         ? 'Please use letters only, up to 24 characters.'
-        : 'Please type your first name to start.');
+        : 'Tell us what to call you, then press Let’s play.');
     }
     el.start.disabled = true;
     el.name.disabled = true;
@@ -361,10 +378,25 @@
     game = g;
     el.howtoName.textContent = n.name;
     el.whoName.textContent = n.name;
-    el.qTotal.textContent = game.clips.length;
-    el.steps.innerHTML = game.clips.map(() => '<li></li>').join('');
+    el.go.disabled = true;
+    el.go.textContent = 'Getting your voices…';
     show('howto');
-    el.go.focus();
+    // Deal this game's clips and load them while the player reads the rules.
+    dealClips()
+      .then((d) => {
+        if (game !== g) return null;
+        g.clips = d.clips;
+        g.deck = d.deck;
+        el.qTotal.textContent = g.clips.length;
+        el.steps.innerHTML = g.clips.map(() => '<li></li>').join('');
+        return Promise.race([preload(g.clips), sleep(6000)]);
+      })
+      .then(() => {
+        if (game !== g) return;
+        el.go.disabled = false;
+        el.go.innerHTML = 'Start the game <span aria-hidden="true">→</span>';
+        el.go.focus();
+      });
   }
 
   function nameError(text) {
@@ -380,50 +412,74 @@
     el.name.removeAttribute('aria-invalid');
   }
 
-  // The clock starts as soon as the first question is on screen.
   function startGame() {
-    if (!game || game.startedAt !== null) return;
+    if (!game || game.started || !game.clips.length) return;
+    game.started = true;
     show('question');
     showQuestion();
-    game.startedAt = performance.now();
     tick();
     clockTimer = setInterval(tick, 100);
     playCurrent(); // inside the click, so the browser allows sound
   }
 
+  // The clock is paused while each clip plays for the first time, and runs from the end of that
+  // first play until the answer. Replays don't pause it.
+  function clockNow() {
+    return game.clockMs + (game.clockSince !== null ? performance.now() - game.clockSince : 0);
+  }
+
+  function clockRun() {
+    if (!game || game.clockSince !== null || game.ms !== null) return;
+    game.clockSince = performance.now();
+    el.clockWrap.classList.remove('paused');
+    tick();
+  }
+
+  function clockPause() {
+    if (game && game.clockSince !== null) {
+      game.clockMs += performance.now() - game.clockSince;
+      game.clockSince = null;
+    }
+    el.clockWrap.classList.add('paused');
+    tick();
+  }
+
   function tick() {
-    if (!game || game.startedAt === null) return;
-    el.clock.textContent = formatTime((game.ms !== null ? game.ms : performance.now() - game.startedAt));
+    if (game) el.clock.textContent = formatTime(game.ms !== null ? game.ms : clockNow());
   }
 
   function stopClock() {
+    clockPause();
     clearInterval(clockTimer);
     clockTimer = null;
-    if (game && game.startedAt !== null && game.ms === null) game.ms = Math.round(performance.now() - game.startedAt);
+    if (game && game.ms === null) game.ms = Math.round(game.clockMs);
     tick();
   }
 
   function setQuestionState(state) {
-    // state: 'ready' | 'playing' | 'answerable'
+    // state: 'playing' | 'idle'. The answer buttons work at any time until the player answers.
     const q = game.q;
     el.play.classList.toggle('playing', state === 'playing');
     el.wave.classList.toggle('on', state === 'playing');
-    el.play.classList.toggle('played', q.listened);
-    el.play.setAttribute('aria-label', q.listened ? 'Play clip again' : 'Play clip');
-    const canAnswer = (q.listened || q.failed) && !q.answered;
-    el.human.disabled = !canAnswer;
-    el.ai.disabled = !canAnswer;
+    el.play.classList.toggle('played', q.firstDone);
+    el.play.setAttribute('aria-label', q.firstDone ? 'Play clip again' : 'Play clip');
+    el.human.disabled = q.answered;
+    el.ai.disabled = q.answered;
   }
 
   function showQuestion() {
     const clip = game.clips[game.index];
-    game.q = { clip, listened: false, failed: false, errors: 0, plays: 0, endedAt: null, answered: false };
+    game.q = {
+      clip, started: false, firstDone: false, heardFull: false, failed: false, errors: 0, plays: 0,
+      endedAt: null, answered: false, clockAtStart: game.clockMs,
+    };
     el.qNum.textContent = game.index + 1;
     paintSteps();
-    el.qHint.textContent = 'Listening…';
+    el.qHint.textContent = 'Listening… the clock is paused.';
     el.human.classList.remove('picked');
     el.ai.classList.remove('picked');
-    setQuestionState('ready');
+    clockPause();
+    setQuestionState('idle');
   }
 
   function paintSteps() {
@@ -432,39 +488,49 @@
     });
   }
 
+  // The first play of a clip is over (it ended, the player replayed it, or it won't play): start the clock.
+  function firstPlayOver(q) {
+    if (q.firstDone || q.answered) return;
+    q.firstDone = true;
+    clockRun();
+  }
+
   function playCurrent() {
     const q = game && game.q;
     if (!q || q.answered) return;
+    // Pressing play once the clip has started counts as a replay, so the clock runs.
+    if (q.started) firstPlayOver(q);
     q.plays += 1;
-    el.qHint.textContent = 'Listening…';
+    el.qHint.textContent = q.firstDone ? 'Playing it again. The clock is running.' : 'Listening… the clock is paused.';
     setQuestionState('playing');
     playClip(q.clip, {
+      onStart() { q.started = true; },
       onEnd() {
-        if (!q.listened) q.endedAt = performance.now();
-        q.listened = true;
-        el.qHint.textContent = 'Now choose: Human or AI?';
-        setQuestionState('answerable');
+        if (!q.heardFull) { q.heardFull = true; q.endedAt = performance.now(); }
+        firstPlayOver(q);
+        el.qHint.textContent = 'Human or AI? The clock is running.';
+        setQuestionState('idle');
       },
       onError() {
         q.errors += 1;
-        // Don't trap the player: after a second failure, let them answer anyway (flagged in the data).
-        if (q.errors >= 2) q.failed = true;
+        // Don't trap the player: after a second failure, start the clock and let them guess (flagged in the data).
+        if (q.errors >= 2) { q.failed = true; firstPlayOver(q); }
         el.qHint.textContent = q.failed
           ? 'This clip won’t play. Take your best guess.'
-          : 'The clip didn’t play. Click to try again.';
-        setQuestionState('ready');
+          : 'The clip didn’t play. Click ▶ to try again.';
+        setQuestionState('idle');
       },
     });
   }
 
   function answer(guess) {
     const q = game && game.q;
-    if (!q || q.answered || !(q.listened || q.failed)) return;
+    if (!q || q.answered || !game.started) return;
     q.answered = true;
     stopAudio();
+    clockPause();
     (guess === 'ai' ? el.ai : el.human).classList.add('picked');
-    el.human.disabled = true;
-    el.ai.disabled = true;
+    setQuestionState('idle');
 
     const correct = (q.clip.source === 'tts') === (guess === 'ai');
     game.answers.push({ clip: q.clip, guess, correct });
@@ -478,8 +544,9 @@
       clip_id: q.clip.id,
       source: q.clip.source,
       guess,
-      heard_full: q.listened,
+      heard_full: q.heardFull,
       ms_to_answer: q.endedAt ? Math.round(performance.now() - q.endedAt) : null,
+      clock_ms: Math.round(game.clockMs - q.clockAtStart),
       replays: Math.max(0, q.plays - 1),
       answered_at: new Date().toISOString(),
       ref,
@@ -501,6 +568,7 @@
     if (!window.confirm(`End ${game.name}’s game now? The score won’t be saved, and the name can’t be used again.`)) return;
     stopAudio();
     clearInterval(clockTimer);
+    clockTimer = null;
     game = null;
     goToStart();
   }
@@ -733,13 +801,12 @@
     fetch('clips/manifest.json', { cache: 'no-cache' })
       .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
       .then((m) => {
-        manifest = (m.clips || []).filter((c) => c && c.id && c.file && (c.source === 'tts' || c.source === 'human'));
-        if (!manifest.length) throw new Error('no clips');
+        const clips = (m.clips || []).filter((c) => c && c.id && c.file && (c.source === 'tts' || c.source === 'human'));
+        if (!clips.length) throw new Error('no clips');
+        manifest = { version: String(m.version || 'v0').replace(/[^\w-]/g, '').slice(0, 40) || 'v0', clips };
         if (m.placeholder) el.banner.hidden = false;
-        const n = Math.min(CFG.gameLength, manifest.length);
-        document.querySelectorAll('[data-count]').forEach((x) => { x.textContent = n; });
-        // Load every clip up front (they are small), or give up waiting after 8 s and stream instead.
-        return Promise.race([preload(manifest), sleep(8000)]);
+        document.querySelectorAll('[data-count]').forEach((x) => { x.textContent = gameSize(); });
+        setTimeout(() => warmCache(clips), 3000);
       })
       .then(() => {
         el.name.disabled = false;
@@ -757,7 +824,7 @@
   }
 
   // Exposed for testing only.
-  window.__hoa = { get game() { return game; }, answers, jobs, audio, cleanName };
+  window.__hoa = { get game() { return game; }, get manifest() { return manifest; }, answers, jobs, audio, cleanName };
 
   init();
 })();

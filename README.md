@@ -3,7 +3,7 @@ Design assets for Tech Connect 2026
 
 ## Human or AI? Booth game
 
-A listening game for the BharatGen booth, played on a **laptop**. Each visitor types their first name, reads four quick rules, then hears **10 voice clips** and calls each one **Human** or **AI**, against the clock. They see their score, time and every answer (with a *Voice Detective* badge at 8/10 or more), take a photo of it, and end the game. The next screen shows the **high score to beat** and a **Challenge the high score** button; the next player then sees the **leaderboard** while typing their name.
+A listening game for the BharatGen booth, played on a **laptop**. Each visitor answers *What should we call you?*, reads four quick rules, then hears **10 voice clips** and calls each one **Human** or **AI**, against the clock. They see their score, time and every answer (with a *Voice Detective* badge at 8/10 or more), take a photo of it, and end the game. The next screen shows the **high score to beat** and a **Challenge the high score** button; the next player then sees the **leaderboard** while typing their name.
 
 The voices are **real people** and **Sooktam**, BharatGen's text-to-speech model. The model name shown to players is set by `ttsName` in `public/config.js`.
 
@@ -23,9 +23,10 @@ Open http://localhost:8080.
 
 ### How a game works
 
-1. **Name + leaderboard.** The player types their first name. **Each name can play once**: the same name in any capitals or spacing ("Priya", "priya ", "PRIYA") is refused with "Priya has already played" and the game doesn't start. Two different people called Priya can add an initial ("Priya K"). Names in Indian scripts work. The top 10 is shown alongside: highest score first, faster time breaks a tie.
-2. **How to play.** Four short rules, then **Start the clock**.
-3. **10 clips.** Drawn at random from all 20 clips (human and AI mixed), in a random order, new for every player. The clock starts when the first clip appears and stops at the last answer. The Human/AI buttons unlock only when the clip has played to the end; players can replay it. Keys: **H** human, **A** AI, **R** replay. *Quit game* (bottom left) ends a game without a score; the name stays used.
+1. **Name + leaderboard.** *What should we call you?* The player types their first name. **Each name can play once**: the same name in any capitals or spacing ("Priya", "priya ", "PRIYA") is refused with "Priya has already played" and the game doesn't start. Two different people called Priya can add an initial ("Priya K"). Names in Indian scripts work. The top 10 is shown alongside: highest score first, faster time breaks a tie.
+2. **How to play.** Four short rules, then **Start the game**. While the player reads, the game gets their 10 clips and loads them.
+3. **10 clips.** 10 different voices, each played as its human or its AI version (3 to 7 of each per game, about half and half), in a random order. See *Which clips a game gets* below. The Human/AI buttons work **from the start of each clip**, even while it plays. Keys: **H** human, **A** AI, **R** replay. *Quit game* (bottom left) ends a game without a score; the name stays used.
+   **The clock** is paused while each clip plays **for the first time**. It runs from the end of that first play until the player answers, then pauses for the next clip. **Replays don't pause it**, and replaying before the first play has finished starts it. Answering while a clip is still on its first play adds no time. The player's time is the total.
 4. **Score.** Score, time, a one-line verdict, the badge at 8/10+, and every answer with a ▶ to hear it again. A prompt asks the player to take a photo, then **End game**.
 5. **High score.** "New high score!" when this player is top, otherwise "High score to beat", with the leader's name, score and time, and where this player ranks. **Challenge the high score** takes the next player back to step 1.
 
@@ -33,13 +34,30 @@ Settings (clips per game, badge score, leaderboard size, API address) are in `pu
 
 Everything is kept on the laptop first and sent to the server when it can be, retried automatically if the network drops. If the server can't be reached when a name is typed, the laptop's own list of names still stops repeats, and the name is registered on the server once the network is back.
 
+### Which clips a game gets
+
+There are **100 voices**. Each is a real person's recording plus Sooktam's clone of that voice (`T023__<name>.wav` is the clone of `<name>.wav`), so 200 clips. A clip's label never changes: a human recording is always *Human*, a Sooktam clip always *AI*.
+
+- **One voice per game at most.** A game never has both versions of a voice.
+- **Neighbouring games never share a voice**, in either version. Voices come from one shuffled deck shared by every laptop. The server hands out the next 10 places in it to each new game (`POST /api/deal`), so even two games started in the same second get different voices. When the deck runs out it is reshuffled, and the first half of the new order avoids the voices dealt last. A voice comes back after at least 5 games, typically about 10.
+- **Fresh and random every game:** which 10 voices, human or AI for each, and the order.
+- If a laptop can't reach the server, it deals from its own deck, so games on that laptop still never repeat a voice soon. Only then can two laptops get the same voice.
+
+`public/deck.js` has the logic, and `test/deck.test.mjs` checks every rule above.
+
 ### Audio
 
-The 20 clips in `public/clips/` (10 human, 10 Sooktam) came from the two IndicTIMIT bundles. `tools/clip-map.json` records which original file each clip is (it isn't deployed). To replace or add clips:
+The 200 clips in `public/clips/` (100 human, 100 Sooktam) came from the *Human Audio* and *TTS Audio (AI)* bundles. `tools/clip-map.json` (not deployed) records each clip's original file, its voice, its length and where it was cut.
 
-1. Put the recordings in two folders, `my-audio/human/` and `my-audio/ai/` (or `tts/`). Any format ffmpeg reads is fine.
-2. If a person and the AI read the **same sentence**, give both files the same name; a game then never plays both.
-3. Run `npm run clips -- my-audio`. This trims silence, sets every clip to the same loudness (−16 LUFS), converts to small mono MP3s with names that don't give the answer away, and writes `public/clips/manifest.json`. Needs `ffmpeg`.
+**Lengths are matched.** The human recordings were 4.7–16.7 s long and the Sooktam clips 1.4–4.6 s, so length alone would have given every answer away. Each human recording is cut at the quietest moment (a pause between words) near the length of its Sooktam clone, with a short fade. Now both run about 1.5–5 s: human median 2.9 s, Sooktam 2.5 s. Run with `--keep-length` to keep whole recordings instead.
+
+**To add or replace clips** (keep it to one complete set: the folder you give replaces what's there):
+
+1. Put the recordings in two folders inside one folder, one with *human* in its name and one named `ai`/`tts` or with *(AI)* or *TTS* in its name. The bundles' own folders, *Human Audio* and *TTS Audio (AI)*, work as they are. Any format ffmpeg reads is fine.
+2. Name each AI clone after the person's recording, as now (`T023__name.wav` for `name.wav`), so the two count as one voice. A clip with no partner is a voice of its own.
+3. Run `npm run clips -- path/to/folder`. This trims silence, evens out loudness (−16 LUFS), matches lengths, converts to small mono MP3s with names that don't give the answer away, and writes `public/clips/manifest.json`. Needs `ffmpeg`. Then deploy.
+
+A new clip set gets a new version, and the deck starts afresh for it. Unchanged recordings keep their clip ids, so results from before and after line up.
 
 ### Data
 
@@ -48,13 +66,14 @@ The 20 clips in `public/clips/` (10 human, 10 Sooktam) came from the two IndicTI
 | `POST /api/players` | Claims a first name (409 if it has played) |
 | `POST /api/answers` | Saves answers |
 | `POST /api/scores` | Saves a player's final score and time |
+| `POST /api/deal` | The next places in the shared deck of voices, for a new game |
 | `GET /api/leaderboard` | Top scores: names, scores and times only |
 | `GET /api/scoreboard` | Totals per source (how often each was judged human) |
 | `GET /api/results.csv?token=…` | Every answer as CSV (needs `ADMIN_TOKEN`) |
 | `GET /api/scores.csv?token=…` | One row per player, best first: rank, name, score, time |
 | `POST /api/admin` | Release a name, or reset everything (needs `ADMIN_TOKEN`) |
 
-`results.csv` columns: `answer_id, player_id, player_name, game_id, first_game, position, clip_id, source, guess, correct, heard_full, ms_to_answer, replays, answered_at, received_at, ref, device`. The only personal detail collected is the first name the player types, which is shown on the leaderboard (the name screen says so).
+`results.csv` columns: `answer_id, player_id, player_name, game_id, first_game, position, clip_id, source, guess, correct, heard_full, ms_to_answer, clock_ms, replays, answered_at, received_at, ref, device`. `heard_full` is false when the player answered during the first play; `ms_to_answer` is from the end of the first play to the answer; `clock_ms` is the time that clip added to the player's clock (0 if they answered during the first play). The only personal detail collected is the first name the player types, which is shown on the leaderboard (the name screen says so).
 
 **Let someone play again** (for example if their game was interrupted):
 
@@ -64,7 +83,7 @@ curl -X POST https://human-or-ai-booth.vercel.app/api/admin \
   -d '{"action":"release","name":"Priya"}'
 ```
 
-**Clear everything before the event** (after your own test games). This erases all names, scores and answers, and the booth laptops forget their copies the next time they load the leaderboard:
+**Clear everything before the event** (after your own test games). This erases all names, scores and answers, and reshuffles the deck, and the booth laptops forget their copies the next time they load the leaderboard:
 
 ```bash
 curl -X POST https://human-or-ai-booth.vercel.app/api/admin \
@@ -114,7 +133,7 @@ To host the page on a static CDN instead and keep the API elsewhere, set `apiUrl
 
 ### Before the event
 
-- [x] Real clips in (20: 10 human, 10 Sooktam)
+- [x] Real clips in (200: 100 voices, each human and Sooktam)
 - [ ] Internal round with ~20 colleagues: check the clips aren't too easy or too hard
 - [ ] **Reset** the data after your test games (see *Data* above), so test names don't block real visitors
 - [ ] Booth laptop: open the live link in full screen (F11), volume up, headphones plugged in; the game fits any laptop window from 1280×600
@@ -124,14 +143,14 @@ To host the page on a static CDN instead and keep the API elsewhere, set `apiUrl
 ### Tests
 
 ```bash
-npm test            # the API on both backends: names, scores, leaderboard, answers, CSVs, admin, file access
-npm run test:e2e    # plays two full games in a laptop-sized browser (needs Playwright)
+npm test            # the deck rules, and the API on both backends: names, deal, scores, leaderboard, answers, CSVs, admin
+npm run test:e2e    # plays full games in a laptop-sized browser: answering mid-clip, the paused clock, replays (needs Playwright)
 ```
 
 ### Files
 
 ```
-public/            the game (index.html, app.js, styles.css, config.js, clips/, brand/)
+public/            the game (index.html, app.js, deck.js, styles.css, config.js, clips/, brand/)
 api/               Vercel functions (thin wrappers around lib/api.js)
 lib/               the API logic, validation, Upstash Redis and file storage
 server/server.js   standalone Node server for any other host

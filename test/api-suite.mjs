@@ -103,6 +103,20 @@ export function apiSuite(getBase) {
     assert.match(scores[1], /^1,Ravi,7,10,0:50\.0,50000,/);
   });
 
+  test('deal: each call gets the next places in the shared deck, never the same ones', async () => {
+    const deal = (body) => post('/api/deal', body);
+    const results = await Promise.all(Array.from({ length: 8 }, () => deal({ version: 'm1', count: 10 }).then((r) => r.json())));
+    const starts = results.map((r) => r.start).sort((a, b) => a - b);
+    assert.deepEqual(starts, [0, 10, 20, 30, 40, 50, 60, 70], 'games starting together get different places');
+    assert.equal(new Set(results.map((r) => r.seed)).size, 1, 'one seed for everyone');
+    assert.match(results[0].seed, /^[0-9a-f]{16}$/);
+    assert.equal((await (await deal({ version: 'm2', count: 10 })).json()).start, 0, 'a new clip set starts its own count');
+    assert.equal((await (await deal({ version: 'm1', count: 4 })).json()).start, 80);
+    for (const bad of [{}, { version: 'm1' }, { version: 'm1', count: 0 }, { version: 'a b', count: 10 }, { version: 'm1', count: 10.5 }]) {
+      assert.equal((await deal(bad)).status, 400, JSON.stringify(bad));
+    }
+  });
+
   test('admin: release lets a name play again; reset erases everything and changes the epoch', async () => {
     assert.equal((await post('/api/admin', { action: 'reset', confirm: 'RESET' })).status, 401);
     assert.equal((await post('/api/admin', { action: 'reset', confirm: 'RESET' }, { Authorization: 'Bearer nope' })).status, 401);
@@ -121,5 +135,7 @@ export function apiSuite(getBase) {
     assert.notEqual(b.epoch, before);
     assert.equal((await (await fetch(url('/api/scoreboard'))).json()).all_games.answers, 0);
     assert.equal((await post('/api/players', { name: 'Asha', player_id: 'p9', game_id: 'g9' })).status, 201);
+    const d = await (await post('/api/deal', { version: 'm1', count: 10 })).json();
+    assert.equal(d.start, 0, 'reset starts a new deck');
   });
 }

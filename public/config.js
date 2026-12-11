@@ -4,7 +4,7 @@ window.GAME_CONFIG = {
   // Set to null to keep everything on this laptop only (names and the leaderboard then cover this laptop alone).
   apiUrl: '/api',
 
-  // Clips per game, drawn at random from every clip in clips/manifest.json (human and AI mixed).
+  // Clips per game: this many different voices, each as its human or AI version (see deck.js).
   gameLength: 10,
 
   // Score needed for the Voice Detective badge.

@@ -25,6 +25,7 @@ const upstash = http.createServer(async (req, res) => {
       case 'HGET': return { result: h.has(args[0]) ? h.get(args[0]) : null };
       case 'HVALS': return { result: [...h.values()] };
       case 'HDEL': return { result: h.delete(args[0]) ? 1 : 0 };
+      case 'HINCRBY': { const v = (parseInt(h.get(args[0]), 10) || 0) + Number(args[1]); h.set(args[0], String(v)); return { result: v }; }
       case 'GET': return { result: kv.has(key) ? kv.get(key) : null };
       case 'SET': kv.set(key, args[0]); return { result: 'OK' };
       case 'DEL': { let n = 0; for (const k of [key, ...args]) n += (hashes.delete(k) || kv.delete(k)) ? 1 : 0; return { result: n }; }
@@ -38,7 +39,7 @@ const upstash = http.createServer(async (req, res) => {
 // --- the functions, routed like vercel.json does ---
 const fn = (name) => require(`../api/${name}.js`);
 const routes = {
-  '/api/answers': fn('answers'), '/api/players': fn('players'), '/api/scores': fn('scores'),
+  '/api/answers': fn('answers'), '/api/players': fn('players'), '/api/scores': fn('scores'), '/api/deal': fn('deal'),
   '/api/leaderboard': fn('leaderboard'), '/api/scoreboard': fn('scoreboard'), '/api/admin': fn('admin'),
   '/api/results.csv': fn('results'),
 };

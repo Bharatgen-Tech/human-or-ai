@@ -2,7 +2,7 @@
 // Zero dependencies: runs on any machine with Node 18+.
 // - Serves the game from ../public
 // - The same API as the Vercel functions in api/ (see lib/api.js):
-//   POST /api/answers, /api/players, /api/scores, /api/admin
+//   POST /api/answers, /api/players, /api/scores, /api/deal, /api/admin
 //   GET  /api/leaderboard, /api/scoreboard, /api/results.csv, /api/scores.csv
 //
 // Data is kept in data/store.jsonl, so nothing is lost if the process restarts.
@@ -67,6 +67,7 @@ function createServer({ dataDir = path.join(ROOT, 'data'), adminToken = process.
     'POST /api/answers': ({ body }) => api.postAnswers(store, body),
     'POST /api/players': ({ body }) => api.postPlayer(store, body),
     'POST /api/scores': ({ body }) => api.postScore(store, body),
+    'POST /api/deal': ({ body }) => api.postDeal(store, body),
     'POST /api/admin': ({ body, headers, query }) => api.postAdmin(store, body, api.bearer(headers) || query.get('token'), adminToken),
     'GET /api/leaderboard': ({ query }) => api.getLeaderboard(store, query),
     'GET /api/scoreboard': () => api.getScoreboard(store),
