@@ -26,7 +26,7 @@ Open http://localhost:8080.
 1. **Name + leaderboard.** *What should we call you?* The player types their first name. **Each name can play once**: the same name in any capitals or spacing ("Priya", "priya ", "PRIYA") is refused with "Priya has already played" and the game doesn't start. Two different people called Priya can add an initial ("Priya K"). Names in Indian scripts work. The top 10 is shown alongside: highest score first, faster time breaks a tie.
 2. **How to play.** Four short rules, then **Start the game**. While the player reads, the game gets their 10 clips and loads them.
 3. **10 clips.** 10 different voices, each played as its human or its AI version (3 to 7 of each per game, about half and half), in a random order. See *Which clips a game gets* below. The Human/AI buttons work **from the start of each clip**, even while it plays. Keys: **H** human, **A** AI, **R** replay. *Quit game* (bottom left) ends a game without a score; the name stays used.
-   **The clock** is paused while each clip plays **for the first time**. It runs from the end of that first play until the player answers, then pauses for the next clip. **Replays don't pause it**, and replaying before the first play has finished starts it. Answering while a clip is still on its first play adds no time. The player's time is the total.
+   **The clock** starts when the first clip appears and runs without pausing until the last answer, so listening, replays and thinking all count. The player's time is that total.
 4. **Score.** Score, time, a one-line verdict, the badge at 8/10+, and every answer with a ▶ to hear it again. A prompt asks the player to take a photo, then **End game**.
 5. **High score.** "New high score!" when this player is top, otherwise "High score to beat", with the leader's name, score and time, and where this player ranks. **Challenge the high score** takes the next player back to step 1.
 
@@ -73,7 +73,7 @@ A new clip set gets a new version, and the deck starts afresh for it. Unchanged 
 | `GET /api/scores.csv?token=…` | One row per player, best first: rank, name, score, time |
 | `POST /api/admin` | Release a name, or reset everything (needs `ADMIN_TOKEN`) |
 
-`results.csv` columns: `answer_id, player_id, player_name, game_id, first_game, position, clip_id, source, guess, correct, heard_full, ms_to_answer, clock_ms, replays, answered_at, received_at, ref, device`. `heard_full` is false when the player answered during the first play; `ms_to_answer` is from the end of the first play to the answer; `clock_ms` is the time that clip added to the player's clock (0 if they answered during the first play). The only personal detail collected is the first name the player types, which is shown on the leaderboard (the name screen says so).
+`results.csv` columns: `answer_id, player_id, player_name, game_id, first_game, position, clip_id, source, guess, correct, heard_full, ms_to_answer, clock_ms, replays, answered_at, received_at, ref, device`. `heard_full` is false when the player answered during the first play; `ms_to_answer` is from the end of the first play to the answer; `clock_ms` is the time from that clip appearing to the answer. The only personal detail collected is the first name the player types, which is shown on the leaderboard (the name screen says so).
 
 **Let someone play again** (for example if their game was interrupted):
 
@@ -144,7 +144,7 @@ To host the page on a static CDN instead and keep the API elsewhere, set `apiUrl
 
 ```bash
 npm test            # the deck rules, and the API on both backends: names, deal, scores, leaderboard, answers, CSVs, admin
-npm run test:e2e    # plays full games in a laptop-sized browser: answering mid-clip, the paused clock, replays (needs Playwright)
+npm run test:e2e    # plays full games in a laptop-sized browser: answering mid-clip, the clock, replays (needs Playwright)
 ```
 
 ### Files

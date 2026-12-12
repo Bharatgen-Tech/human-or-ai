@@ -209,10 +209,6 @@ kbd {
   background: var(--white); border: 1px solid var(--line); box-shadow: var(--shadow);
   font: 600 1.25rem/1 var(--display); color: var(--charcoal); font-variant-numeric: tabular-nums; min-width: 7.2em; justify-content: center;
 }
-.clock-state { display: none; font: 600 .72rem/1 var(--body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); background: var(--ground); border-radius: 999px; padding: 4px 8px; }
-.clock.paused { color: var(--muted); }
-.clock.paused .clock-state { display: inline-block; }
-.clock.paused svg { stroke: var(--muted); }
 .clock svg, .time-chip svg { width: 1.05em; height: 1.05em; fill: none; stroke: var(--kesar); stroke-width: 2.2; stroke-linecap: round; }
 
 .q-body { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: clamp(24px, 3.4vw, 56px); align-items: center; padding: clamp(14px, 3vh, 36px) 0 clamp(4px, 1vh, 12px); }

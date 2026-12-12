@@ -1,7 +1,7 @@
 /* Human or AI? Booth game for a laptop. Plain JS, no build step.
    Flow: name + leaderboard -> how to play -> 10 clips (timed) -> score and answers -> high score -> next player.
    Clips come from a deck shared by every laptop (deck.js), so neighbouring games never get the same voice.
-   The clock only runs from the end of each clip's first play until the answer. */
+   The clock starts when the first clip appears and stops at the last answer. */
 (function () {
   'use strict';
 
@@ -30,7 +30,7 @@
     form: $('name-form'), name: $('name-input'), start: $('btn-start'), nameErr: $('name-error'),
     board: $('board'), boardEmpty: $('board-empty'), boardCount: $('board-count'),
     howtoName: $('howto-name'), go: $('btn-go'),
-    qNum: $('q-num'), qTotal: $('q-total'), steps: $('steps'), clock: $('clock'), clockWrap: $('clock-wrap'),
+    qNum: $('q-num'), qTotal: $('q-total'), steps: $('steps'), clock: $('clock'),
     play: $('btn-play'), wave: $('wave'), qHint: $('q-hint'),
     human: $('btn-human'), ai: $('btn-ai'), quit: $('btn-quit'),
     scoreName: $('score-name'), scoreNum: $('score-num'), scoreTotal: $('score-total'),
@@ -351,7 +351,7 @@
   function newGame(n) {
     return {
       id: uid(), playerId: uid(), name: n.name, key: n.key, clips: [], deck: null,
-      answers: [], index: 0, q: null, started: false, clockMs: 0, clockSince: null, ms: null, saved: false,
+      answers: [], index: 0, q: null, started: false, startedAt: null, ms: null, saved: false,
     };
   }
 
@@ -412,9 +412,11 @@
     el.name.removeAttribute('aria-invalid');
   }
 
+  // The clock starts as soon as the first clip is on screen and runs, without pausing, until the last answer.
   function startGame() {
     if (!game || game.started || !game.clips.length) return;
     game.started = true;
+    game.startedAt = performance.now();
     show('question');
     showQuestion();
     tick();
@@ -422,37 +424,16 @@
     playCurrent(); // inside the click, so the browser allows sound
   }
 
-  // The clock is paused while each clip plays for the first time, and runs from the end of that
-  // first play until the answer. Replays don't pause it.
-  function clockNow() {
-    return game.clockMs + (game.clockSince !== null ? performance.now() - game.clockSince : 0);
-  }
-
-  function clockRun() {
-    if (!game || game.clockSince !== null || game.ms !== null) return;
-    game.clockSince = performance.now();
-    el.clockWrap.classList.remove('paused');
-    tick();
-  }
-
-  function clockPause() {
-    if (game && game.clockSince !== null) {
-      game.clockMs += performance.now() - game.clockSince;
-      game.clockSince = null;
-    }
-    el.clockWrap.classList.add('paused');
-    tick();
-  }
+  const clockNow = () => (game.startedAt === null ? 0 : performance.now() - game.startedAt);
 
   function tick() {
     if (game) el.clock.textContent = formatTime(game.ms !== null ? game.ms : clockNow());
   }
 
   function stopClock() {
-    clockPause();
     clearInterval(clockTimer);
     clockTimer = null;
-    if (game && game.ms === null) game.ms = Math.round(game.clockMs);
+    if (game && game.ms === null) game.ms = Math.round(clockNow());
     tick();
   }
 
@@ -471,14 +452,13 @@
     const clip = game.clips[game.index];
     game.q = {
       clip, started: false, firstDone: false, heardFull: false, failed: false, errors: 0, plays: 0,
-      endedAt: null, answered: false, clockAtStart: game.clockMs,
+      endedAt: null, answered: false, shownAt: clockNow(),
     };
     el.qNum.textContent = game.index + 1;
     paintSteps();
-    el.qHint.textContent = 'Listening… the clock is paused.';
+    el.qHint.textContent = 'Listening…';
     el.human.classList.remove('picked');
     el.ai.classList.remove('picked');
-    clockPause();
     setQuestionState('idle');
   }
 
@@ -488,32 +468,31 @@
     });
   }
 
-  // The first play of a clip is over (it ended, the player replayed it, or it won't play): start the clock.
+  // The first play of a clip is over (it ended, the player replayed it, or it won't play).
   function firstPlayOver(q) {
-    if (q.firstDone || q.answered) return;
+    if (q.answered) return;
     q.firstDone = true;
-    clockRun();
   }
 
   function playCurrent() {
     const q = game && game.q;
     if (!q || q.answered) return;
-    // Pressing play once the clip has started counts as a replay, so the clock runs.
+    // Pressing play once the clip has started counts as a replay.
     if (q.started) firstPlayOver(q);
     q.plays += 1;
-    el.qHint.textContent = q.firstDone ? 'Playing it again. The clock is running.' : 'Listening… the clock is paused.';
+    el.qHint.textContent = q.firstDone ? 'Playing it again…' : 'Listening…';
     setQuestionState('playing');
     playClip(q.clip, {
       onStart() { q.started = true; },
       onEnd() {
         if (!q.heardFull) { q.heardFull = true; q.endedAt = performance.now(); }
         firstPlayOver(q);
-        el.qHint.textContent = 'Human or AI? The clock is running.';
+        el.qHint.textContent = 'Now choose: Human or AI?';
         setQuestionState('idle');
       },
       onError() {
         q.errors += 1;
-        // Don't trap the player: after a second failure, start the clock and let them guess (flagged in the data).
+        // Don't trap the player: after a second failure, let them guess (flagged in the data).
         if (q.errors >= 2) { q.failed = true; firstPlayOver(q); }
         el.qHint.textContent = q.failed
           ? 'This clip won’t play. Take your best guess.'
@@ -528,7 +507,6 @@
     if (!q || q.answered || !game.started) return;
     q.answered = true;
     stopAudio();
-    clockPause();
     (guess === 'ai' ? el.ai : el.human).classList.add('picked');
     setQuestionState('idle');
 
@@ -546,7 +524,7 @@
       guess,
       heard_full: q.heardFull,
       ms_to_answer: q.endedAt ? Math.round(performance.now() - q.endedAt) : null,
-      clock_ms: Math.round(game.clockMs - q.clockAtStart),
+      clock_ms: Math.round(clockNow() - q.shownAt),
       replays: Math.max(0, q.plays - 1),
       answered_at: new Date().toISOString(),
       ref,
