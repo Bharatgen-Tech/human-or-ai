@@ -2,7 +2,8 @@
    headings, Inter body text, a near-white ground with a soft peach/sky aura, pill buttons,
    18px cards and the hand-drawn saffron underline.
    Laid out for a laptop at the booth: every screen fits the window without scrolling, from a
-   1280×600 browser window up to full HD. Sizes follow the window height (vh) so short screens shrink. */
+   1280×600 browser window up to full HD. Sizes follow the window height (vh) so short screens shrink.
+   Phones get one column: the clip screen fits without scrolling, the others scroll if they must. */
 
 @font-face { font-family: "Bricolage Grotesque"; src: url("brand/fonts/bricolage-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
 @font-face { font-family: "Bricolage Grotesque"; src: url("brand/fonts/bricolage-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
@@ -115,6 +116,13 @@ kbd {
 .btn.big { min-height: clamp(52px, 7.5vh, 64px); font-size: 1.12rem; padding: 0 34px; }
 .btn:focus-visible, .choice:focus-visible, .play-btn:focus-visible, .link-btn:focus-visible, .mini:focus-visible, a:focus-visible, input:focus-visible {
   outline: 3px solid var(--kesar); outline-offset: 3px;
+}
+button, .btn, input { touch-action: manipulation; }
+/* Keyboard hints for the laptop, tap hints for touchscreens and phone-sized screens. */
+.on-touch { display: none; }
+@media (hover: none) and (pointer: coarse), (max-width: 600px) {
+  .on-keys, .choice kbd { display: none !important; }
+  .on-touch { display: inline; }
 }
 .link-btn { appearance: none; background: none; border: 0; cursor: pointer; font: 600 1rem var(--body); color: var(--neel); padding: 10px 4px; }
 .link-btn.quiet { color: var(--muted); font-weight: 500; font-size: .85rem; }
@@ -346,6 +354,92 @@ kbd {
   .rules { grid-template-columns: 1fr; }
   .reveal { grid-template-columns: 1fr; grid-auto-flow: row; grid-template-rows: none; }
   .name-row { flex-direction: column; }
+}
+
+/* Phones (portrait): tighter spacing, a smaller title, a table that fits, and a clip screen with
+   the play button and both answers on screen at once. */
+@media (max-width: 600px) {
+  :root { --pad-x: 16px; --radius: 16px; }
+  body { font-size: 15px; }
+  .topbar { padding-top: 12px; }
+  .logo { height: 24px; }
+  .who { font-size: .85rem; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #app { padding-bottom: 14px; }
+
+  /* start */
+  .start { gap: 22px; }
+  .start-main { padding-top: 12px; }
+  .hello { min-height: 30px; padding: 4px 12px; font-size: .85rem; }
+  .title { font-size: clamp(2.4rem, 12vw, 3.4rem); margin: 10px 0 8px; }
+  .lede { font-size: 1rem; }
+  .name-form { margin-top: 20px; }
+  .name-form label { font-size: 1.3rem; margin-bottom: 10px; }
+  .name-row { gap: 10px; }
+  .name-row input { height: 52px; padding: 0 20px; font-size: 1.1rem; }
+  .btn.big { min-height: 52px; font-size: 1.05rem; width: 100%; }
+  .board-card { padding: 16px 14px; }
+  .board { table-layout: fixed; }
+  .board th { padding: 8px 4px; }
+  .board td { padding: 8px 4px; font-size: .95rem; }
+  .board th:first-child { width: 2em; }
+  .board th:nth-child(3) { width: 3.9em; }
+  .board th:nth-child(4) { width: 4.6em; }
+  .board td:nth-child(2) { max-width: none; }
+
+  /* how to play */
+  .howto { justify-content: flex-start; padding-top: 14px; }
+  .h-big { font-size: 1.7rem; margin: 8px 0 16px; }
+  .rules { gap: 10px; }
+  .rules li { gap: 12px; padding: 12px 14px; }
+  .rules .n { width: 30px; height: 30px; font-size: 1rem; }
+  .rules strong { font-size: 1.02rem; }
+  .rules li > div > span { font-size: .92rem; }
+  .hint { font-size: .9rem; margin: 16px 0 12px; }
+  #btn-go { width: 100%; }
+
+  /* clip screen */
+  .q-head { grid-template-columns: 1fr auto; grid-template-areas: "label clock" "steps steps"; gap: 10px 12px; margin-top: 10px; }
+  .q-head .eyebrow { grid-area: label; font-size: .8rem; }
+  .steps { grid-area: steps; gap: 4px; }
+  .steps li { height: 6px; }
+  .clock { grid-area: clock; font-size: 1.05rem; padding: 6px 12px; min-width: 6.4em; }
+  .q-body { flex: 1; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 18px; padding: 14px 0 6px; }
+  .listen { flex: none; height: auto; padding: 20px 16px 16px; }
+  .play-btn { width: clamp(84px, 15vh, 128px); height: clamp(84px, 15vh, 128px); }
+  .wave { height: 30px; gap: 6px; margin: 10px 0 2px; }
+  .wave i { width: 7px; height: 9px; }
+  .q-hint { font-size: .95rem; }
+  .ask { font-size: 1.3rem; margin: 0 0 10px; text-align: center; }
+  .choices { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .choice { min-height: clamp(84px, 14vh, 112px); padding: 0 12px; align-items: center; text-align: center; }
+  .choice .c-main { font-size: 1.7rem; }
+  .choice .c-sub { font-size: .82rem; }
+  .keys { text-align: center; font-size: .85rem; margin-top: 10px; }
+  #btn-quit { align-self: center; }
+
+  /* score */
+  .result { gap: 22px; padding-top: 8px; }
+  .photo-card { padding: 16px 16px 18px; }
+  .score .ul { font-size: 5rem; }
+  .score .of { font-size: 2.2rem; }
+  .score-msg { font-size: 1.4rem; }
+  .photo-hint { font-size: .92rem; margin: 14px 0 10px; }
+  .answers-col h3 { font-size: 1.4rem; }
+  .reveal { gap: 6px; }
+  .reveal li { gap: 10px; padding: 6px 12px 6px 6px; }
+  .mini { width: 34px; height: 34px; }
+  .reveal li > div { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; }
+  .reveal .yours { margin-top: 0; }
+
+  /* high score */
+  .high { justify-content: flex-start; padding-top: 6vh; }
+  .high-title { font-size: clamp(2.2rem, 10vw, 3rem); }
+  .high-score .ul { font-size: 6rem; }
+  .high-score .of { font-size: 2.4rem; }
+  .high-by { font-size: 1.25rem; }
+  .high-you { font-size: 1rem; }
+  #btn-challenge { width: 100%; }
+  .foot { flex-direction: column; text-align: center; gap: 8px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

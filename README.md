@@ -3,7 +3,7 @@ Design assets for Tech Connect 2026
 
 ## Human or AI? Booth game
 
-A listening game for the BharatGen booth, played on a **laptop**. Each visitor answers *What should we call you?*, reads four quick rules, then hears **10 voice clips** and calls each one **Human** or **AI**, against the clock. They see their score, time and every answer (with a *Voice Detective* badge at 8/10 or more), take a photo of it, and end the game. The next screen shows the **high score to beat** and a **Challenge the high score** button; the next player then sees the **leaderboard** while typing their name.
+A listening game for the BharatGen booth, played on a **laptop** (it works on phones too). Each visitor answers *What should we call you?*, reads four quick rules, then hears **10 voice clips** and calls each one **Human** or **AI**, against the clock. They see their score, time and every answer (with a *Voice Detective* badge at 8/10 or more), take a photo of it, and end the game. The next screen shows the **high score to beat** and a **Challenge the high score** button; the next player then sees the **leaderboard** while typing their name.
 
 The voices are **real people** and **Sooktam**, BharatGen's text-to-speech model. The model name shown to players is set by `ttsName` in `public/config.js`.
 
@@ -137,6 +137,7 @@ To host the page on a static CDN instead and keep the API elsewhere, set `apiUrl
 - [ ] Internal round with ~20 colleagues: check the clips aren't too easy or too hard
 - [ ] **Reset** the data after your test games (see *Data* above), so test names don't block real visitors
 - [ ] Booth laptop: open the live link in full screen (F11), volume up, headphones plugged in; the game fits any laptop window from 1280×600
+- [x] Phones work too (one column; the clip screen fits without scrolling; tap hints instead of keyboard keys), so the same link can go on a QR code
 - [ ] Check the laptop's internet; if it drops mid-event the game keeps working and catches up later
 - [ ] Someone at the booth who knows how to release a name if a game is interrupted
 

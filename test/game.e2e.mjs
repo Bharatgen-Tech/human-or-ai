@@ -204,8 +204,37 @@ try {
   const sb = await fetch(base + 'api/scoreboard').then((r) => r.json());
   assert.equal(sb.all_games.answers, 20);
 
+  // On a phone: nothing wider than the screen, the clip screen fits, tap hints instead of keys.
+  const { devices } = require('playwright');
+  for (const [dev, who] of [['iPhone SE', 'Kiran'], ['iPhone 13', 'Lata'], ['Pixel 7', 'Mohan']]) {
+    const mctx = await browser.newContext({ ...devices[dev] });
+    const m = await mctx.newPage();
+    m.on('pageerror', (e) => errors.push(dev + ': ' + e.message));
+    m.on('dialog', (d) => d.accept());
+    const size = () => m.evaluate(() => [document.documentElement.scrollWidth, innerWidth, document.documentElement.scrollHeight, innerHeight]);
+    await m.goto(base);
+    await m.locator('#btn-start:not([disabled])').waitFor({ timeout: 15000 });
+    let [w, iw] = await size();
+    assert.ok(w <= iw, `${dev} start: ${w}px wide in ${iw}px`);
+    await m.fill('#name-input', who);
+    await m.tap('#btn-start');
+    await m.locator('#btn-go:not([disabled])').waitFor({ timeout: 15000 });
+    assert.equal(await m.isVisible('.rules .on-keys'), false, `${dev}: no keyboard hints`);
+    await m.evaluate(() => { window.__hoa.audio.muted = true; });
+    await m.tap('#btn-go');
+    await m.locator('#screen-question.active').waitFor();
+    const [qw, qiw, qh, qih] = await size();
+    assert.ok(qw <= qiw && qh <= qih, `${dev} clip screen ${qw}x${qh} must fit ${qiw}x${qih}`);
+    assert.equal(await m.isVisible('.choice kbd'), false);
+    await m.tap('#btn-human');
+    await m.waitForFunction(() => document.getElementById('q-num').textContent === '2');
+    await m.tap('#btn-quit');
+    await m.locator('#screen-start.active').waitFor();
+    await mctx.close();
+  }
+
   assert.deepEqual(errors, []);
-  console.log('e2e: names, how-to, answering mid-clip, running clock, replays, shared deck, 8/10 and 0/10 games, score + answers, high score, challenge, leaderboard, offline claim + deal, quit.');
+  console.log('e2e: names, how-to, answering mid-clip, running clock, replays, shared deck, 8/10 and 0/10 games, score + answers, high score, challenge, leaderboard, offline claim + deal, quit, phones.');
 } finally {
   await browser.close();
   server.close();

@@ -71,8 +71,8 @@
     <h2 id="howto-title" class="h-big">Hi <span id="howto-name"></span>, here’s how it works</h2>
     <ol class="rules">
       <li><span class="n" aria-hidden="true">1</span><div><strong>You’ll hear <span data-count>10</span> voices, one at a time.</strong><span>Some are real people. Some are <span data-tts>Sooktam</span>, BharatGen’s AI voice.</span></div></li>
-      <li><span class="n" aria-hidden="true">2</span><div><strong>Choose Human or AI whenever you’re ready.</strong><span>Even while the voice is playing. Click a button, or press <kbd>H</kbd> or <kbd>A</kbd>.</span></div></li>
-      <li><span class="n" aria-hidden="true">3</span><div><strong>The clock starts with the first voice.</strong><span>It runs until your last answer. You can replay a voice (<kbd>R</kbd>), but the clock keeps going.</span></div></li>
+      <li><span class="n" aria-hidden="true">2</span><div><strong>Choose Human or AI whenever you’re ready.</strong><span>Even while the voice is playing. <span class="on-keys">Click a button, or press <kbd>H</kbd> or <kbd>A</kbd>.</span><span class="on-touch">Just tap a button.</span></span></div></li>
+      <li><span class="n" aria-hidden="true">3</span><div><strong>The clock starts with the first voice.</strong><span>It runs until your last answer. You can replay a voice<span class="on-keys"> (<kbd>R</kbd>)</span>, but the clock keeps going.</span></div></li>
       <li><span class="n" aria-hidden="true">4</span><div><strong>Highest score tops the leaderboard.</strong><span>If scores tie, the faster time wins.</span></div></li>
     </ol>
     <p class="hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>Put the headphones on, or turn the volume up.</p>
@@ -103,7 +103,7 @@
           <button id="btn-human" class="choice human"><span class="c-main">Human</span><span class="c-sub">a real person</span><kbd aria-hidden="true">H</kbd></button>
           <button id="btn-ai" class="choice ai"><span class="c-main">AI</span><span class="c-sub">text-to-speech</span><kbd aria-hidden="true">A</kbd></button>
         </div>
-        <p class="keys">Answer any time. Press <kbd>R</kbd> to play the clip again.</p>
+        <p class="keys">Answer any time. <span class="on-keys">Press <kbd>R</kbd> to play the clip again.</span><span class="on-touch">Tap the round button to hear it again.</span></p>
       </div>
     </div>
     <button id="btn-quit" class="link-btn quiet" type="button">Quit game</button>
@@ -141,7 +141,7 @@
 
     <div class="answers-col">
       <h3>Your answers</h3>
-      <p class="muted">Click ▶ to hear any clip again.</p>
+      <p class="muted"><span class="on-keys">Click</span><span class="on-touch">Tap</span> ▶ to hear any clip again.</p>
       <ol id="reveal" class="reveal"></ol>
     </div>
   </section>
