@@ -1,6 +1,9 @@
 // API tests shared by the reference server (server.test.mjs) and the Vercel functions (vercel-api.test.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const google = createRequire(import.meta.url)('../lib/google.js');
 
 export const TOKEN = 'test-token';
 
@@ -100,7 +103,50 @@ export function apiSuite(getBase) {
     assert.equal(rows.find((r) => r.answer_id === 'g1:c3').correct, 'true');  // TTS judged AI
     const scores = (await (await fetch(url('/api/scores.csv?token=' + TOKEN))).text()).trim().split('\n');
     assert.match(scores[0], /^rank,name,score,total,time,ms/);
-    assert.match(scores[1], /^1,Ravi,7,10,0:50\.0,50000,/);
+    assert.match(scores[1], /^1,Ravi,7,10,0:50\.00,50000,/);
+  });
+
+  test('quitting gives the name back, but only to the game that claimed it, and never after a score', async () => {
+    const claim = (game) => post('/api/players', { name: 'Quitter', player_id: 'p-' + game, game_id: game });
+    const release = (name, game) => post('/api/release', { name, player_id: 'p-' + game, game_id: game });
+    assert.equal((await claim('gq1')).status, 201);
+    assert.equal((await claim('gq2')).status, 409);
+    assert.equal((await release('Quitter', 'gq2')).status, 403, 'someone else cannot release it');
+    assert.equal((await (await release('quitter', 'gq1')).json()).released, true);
+    assert.equal((await claim('gq2')).status, 201, 'free to play again');
+    assert.equal((await release('Asha', '1')).status, 403);
+    assert.equal((await post('/api/release', { name: 'Asha', player_id: 'p-g1', game_id: 'g1' })).status, 409, 'not once there is a score');
+    assert.equal((await (await release('Nobody', 'gq9')).json()).released, false);
+    assert.equal((await post('/api/release', { name: 'Quitter' })).status, 400);
+  });
+
+  test('Google sign-in: first name on the board, one game per Google account', async () => {
+    const real = google.verify;
+    google.verify = async (t) => ({
+      'tok-anita': { sub: '111', given_name: 'Anita', family_name: 'Rao' },
+      'tok-asha': { sub: '222', given_name: 'Asha', family_name: 'Menon' },
+      'tok-odd': { sub: '333', given_name: 'Zoë 2', family_name: '' },
+    }[t] || null);
+    try {
+      const signIn = (tok, game) => post('/api/players', { google_credential: tok, player_id: 'p-' + game, game_id: game });
+      let r = await signIn('tok-anita', 'gg1');
+      assert.equal(r.status, 201);
+      assert.equal((await r.json()).name, 'Anita');
+      assert.equal((await signIn('tok-anita', 'gg1')).status, 200, 'a retry by the same game');
+      r = await signIn('tok-anita', 'gg2');
+      assert.equal(r.status, 409);
+      assert.deepEqual(await r.json(), { ok: false, error: 'google_used', name: 'Anita' });
+      r = await signIn('tok-asha', 'gg3');
+      assert.equal((await r.json()).name, 'Asha M', 'Asha is taken, so an initial is added');
+      assert.equal((await (await signIn('tok-odd', 'gg4')).json()).name, 'Zoë', 'odd characters dropped');
+      assert.equal((await signIn('tok-forged', 'gg5')).status, 401);
+      assert.equal((await post('/api/players', { name: 'anita', player_id: 'x', game_id: 'x' })).status, 409, 'the typed name is taken too');
+      // Quitting frees the Google account as well as the name.
+      assert.equal((await (await post('/api/release', { name: 'Anita', player_id: 'p-gg1', game_id: 'gg1' })).json()).released, true);
+      assert.equal((await signIn('tok-anita', 'gg6')).status, 201);
+    } finally {
+      google.verify = real;
+    }
   });
 
   test('deal: each call gets the next places in the shared deck, never the same ones', async () => {

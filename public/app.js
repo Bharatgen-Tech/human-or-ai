@@ -11,6 +11,7 @@
     badgeThreshold: 8,
     leaderboardSize: 10,
     ttsName: 'Sooktam',
+    googleClientId: '',
   }, window.GAME_CONFIG || {});
   const API = CFG.apiUrl ? String(CFG.apiUrl).replace(/\/$/, '') : null;
 
@@ -37,6 +38,7 @@
     msg: $('score-msg'), sub: $('score-sub'), scoreTime: $('score-time'), badge: $('badge'), reveal: $('reveal'), end: $('btn-end'),
     highTitle: $('high-title'), highNum: $('high-num'), highTotal: $('high-total'), highName: $('high-name'),
     highTime: $('high-time'), highYou: $('high-you'), challenge: $('btn-challenge'),
+    share: $('btn-share'), quitDialog: $('quit-dialog'), googleWrap: $('google-wrap'), googleBtn: $('google-btn'),
   };
 
   /* ---------- small helpers ---------- */
@@ -56,11 +58,12 @@
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+  // m:ss.cc (minutes, seconds, hundredths). Same as formatTime in lib/core.js.
   function formatTime(ms) {
-    const tenths = Math.floor(Math.max(0, ms) / 100);
-    const m = Math.floor(tenths / 600);
-    const s = Math.floor((tenths % 600) / 10);
-    return m + ':' + String(s).padStart(2, '0') + '.' + (tenths % 10);
+    const cs = Math.floor(Math.max(0, ms) / 10);
+    const m = Math.floor(cs / 6000);
+    const s = Math.floor((cs % 6000) / 100);
+    return m + ':' + String(s).padStart(2, '0') + '.' + String(cs % 100).padStart(2, '0');
   }
 
   // Same rules as cleanName in lib/core.js: keep the two the same.
@@ -77,6 +80,7 @@
   function show(screen) {
     stopConfetti();
     document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === 'screen-' + screen));
+    document.body.dataset.screen = screen;
     el.who.hidden = !(game && (screen === 'howto' || screen === 'question'));
     window.scrollTo(0, 0);
   }
@@ -361,27 +365,33 @@
     const n = cleanName(el.name.value);
     if (!n) {
       return nameError(el.name.value.trim()
-        ? 'Please use letters only, up to 24 characters.'
-        : 'Tell us what to call you, then press Let’s play.');
+        ? 'Letters only, please, up to 24 of them.'
+        : 'We need something to call you. Your first name works.');
     }
-    el.start.disabled = true;
-    el.name.disabled = true;
-    el.start.textContent = 'Checking…';
+    busy(true, 'Checking…');
     const g = newGame(n);
     const { result, name: takenBy } = await claimName(n, g);
-    el.start.disabled = false;
-    el.name.disabled = false;
-    el.start.innerHTML = 'Let’s play <span aria-hidden="true">→</span>';
-    if (result === 'taken') return nameError(`${takenBy} has already played. Each name can play only once.`);
-    if (result === 'invalid') return nameError('Please use letters only, up to 24 characters.');
+    busy(false);
+    if (result === 'taken') return nameError(`${takenBy} has already played. Each name gets one shot.`);
+    if (result === 'invalid') return nameError('Letters only, please, up to 24 of them.');
+    begin(g);
+  }
 
+  function busy(on, text) {
+    el.start.disabled = on;
+    el.name.disabled = on;
+    if (on) el.start.textContent = text;
+    else el.start.innerHTML = 'Let’s play <span aria-hidden="true">→</span>';
+  }
+
+  // The name is ours: show the rules, and deal this game's clips and load them while the player reads.
+  function begin(g) {
     game = g;
-    el.howtoName.textContent = n.name;
-    el.whoName.textContent = n.name;
+    el.howtoName.textContent = g.name;
+    el.whoName.textContent = g.name;
     el.go.disabled = true;
     el.go.textContent = 'Getting your voices…';
     show('howto');
-    // Deal this game's clips and load them while the player reads the rules.
     dealClips()
       .then((d) => {
         if (game !== g) return null;
@@ -394,9 +404,57 @@
       .then(() => {
         if (game !== g) return;
         el.go.disabled = false;
-        el.go.innerHTML = 'Start the game <span aria-hidden="true">→</span>';
+        el.go.innerHTML = 'Bring it on <span aria-hidden="true">→</span>';
         el.go.focus();
       });
+  }
+
+  /* ---------- Sign in with Google (shown only when googleClientId is set in config.js) ---------- */
+
+  function setupGoogle() {
+    if (!CFG.googleClientId || !API) return;
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.onload = () => {
+      if (!window.google || !google.accounts || !google.accounts.id) return;
+      google.accounts.id.initialize({
+        client_id: CFG.googleClientId,
+        callback: (r) => googleSignIn(r && r.credential),
+        auto_select: false,
+        cancel_on_tap_outside: true,
+      });
+      const width = Math.min(400, Math.max(240, el.form.getBoundingClientRect().width || 320));
+      google.accounts.id.renderButton(el.googleBtn, { theme: 'outline', size: 'large', shape: 'pill', text: 'continue_with', width });
+      el.googleWrap.hidden = false;
+    };
+    document.head.appendChild(script);
+  }
+
+  async function googleSignIn(credential) {
+    if (!credential || current() !== 'screen-start' || el.start.disabled) return;
+    clearNameError();
+    busy(true, 'Signing in…');
+    const g = newGame({ name: '', key: '' });
+    let res = null;
+    try {
+      res = await request('/players', { method: 'POST', body: { google_credential: credential, player_id: g.playerId, game_id: g.id }, timeout: 8000 });
+    } catch (e) { res = null; }
+    busy(false);
+    // The next player at this laptop must not be signed in as this one.
+    if (window.google && google.accounts) google.accounts.id.disableAutoSelect();
+    const data = res ? await res.json().catch(() => ({})) : {};
+    if (!res) return nameError('Couldn’t reach Google just now. Type your name instead.');
+    if (res.status === 409 && data.error === 'google_used') return nameError(`This Google account has already played${data.name ? ' as ' + data.name : ''}. One shot each.`);
+    if (res.status === 409) return nameError(`${data.name || 'That name'} is taken. Type a different name instead.`);
+    if (!res.ok || !data.name) return nameError('Google sign-in didn’t work. Type your name instead.');
+    const n = cleanName(data.name);
+    if (!n) return nameError('Google sign-in didn’t work. Type your name instead.');
+    Object.assign(g, { name: n.name, key: n.key, google: true });
+    const names = usedNames();
+    names[n.key] = n.name;
+    store(LS.names, names);
+    begin(g);
   }
 
   function nameError(text) {
@@ -541,12 +599,29 @@
     }, 280);
   }
 
+  // Quit asks first. A quitter's name is freed, so they can come back and play again.
   function quit() {
     if (!game) return;
-    if (!window.confirm(`End ${game.name}’s game now? The score won’t be saved, and the name can’t be used again.`)) return;
+    if (el.quitDialog.showModal) {
+      el.quitDialog.returnValue = '';
+      el.quitDialog.showModal();
+    } else if (window.confirm('Leaving so soon? Your score won’t be saved, but you can play again later.')) {
+      quitNow();
+    }
+  }
+
+  el.quitDialog.addEventListener('close', () => { if (el.quitDialog.returnValue === 'quit') quitNow(); });
+
+  function quitNow() {
+    if (!game) return;
+    const g = game;
     stopAudio();
     clearInterval(clockTimer);
     clockTimer = null;
+    const names = usedNames();
+    delete names[g.key];
+    store(LS.names, names);
+    jobs.push({ id: 'release:' + g.id, path: '/release', body: { name: g.name, player_id: g.playerId, game_id: g.id } });
     game = null;
     goToStart();
   }
@@ -571,19 +646,19 @@
     el.scoreTime.textContent = formatTime(game.ms);
 
     if (score === total) {
-      el.msg.textContent = 'A perfect score.';
-      el.sub.textContent = `You spotted every ${tts} clip and every real voice.`;
+      el.msg.textContent = 'Flawless. Are you even human?';
+      el.sub.textContent = `Every voice, called right. ${tts} is taking notes.`;
     } else if (score >= CFG.badgeThreshold) {
-      el.msg.textContent = 'Sharp ears.';
+      el.msg.textContent = 'Sharp ears. Annoyingly sharp.';
       el.sub.textContent = fooled
-        ? `${tts} still fooled you ${times(fooled)}.`
-        : `You spotted every ${tts} clip, but took ${people(humansMissed)} for AI.`;
+        ? `${tts} still slipped past you ${times(fooled)}.`
+        : `You caught every ${tts} clip, but called ${people(humansMissed)} a robot. Rude.`;
     } else if (fooled) {
-      el.msg.textContent = `${tts} outdid your ears.`;
-      el.sub.textContent = `You took ${tts} for a real person ${fooled} of ${aiClips.length} times.`;
+      el.msg.textContent = `${tts} got you. Good.`;
+      el.sub.textContent = `You took ${tts} for a real person ${fooled} of ${aiClips.length} times. We’ll take that as a compliment.`;
     } else {
-      el.msg.textContent = 'Real voices fooled you.';
-      el.sub.textContent = `You spotted every ${tts} clip, but took ${people(humansMissed)} for AI.`;
+      el.msg.textContent = 'Plot twist: the humans fooled you.';
+      el.sub.textContent = `You called ${people(humansMissed)} AI. They’d like a word.`;
     }
     el.badge.hidden = score < CFG.badgeThreshold;
     renderReveal();
@@ -624,21 +699,29 @@
         btn.textContent = '■';
         playClip(a.clip, { onEnd: () => { btn.textContent = '▶'; }, onError: () => { btn.textContent = '▶'; } });
       });
-      const mid = document.createElement('div');
       const tag = document.createElement('span');
       tag.className = 'tag ' + (isAi ? 'ai' : 'human');
-      tag.textContent = `${i + 1}. ${isAi ? CFG.ttsName + ' (AI)' : 'Real person'}`;
-      const yours = document.createElement('span');
-      yours.className = 'yours';
-      yours.textContent = 'You said ' + (a.guess === 'ai' ? 'AI' : 'human');
-      mid.append(tag, yours);
+      tag.textContent = `${i + 1}. ${isAi ? 'AI (' + CFG.ttsName + ')' : 'Human'}`;
       const mark = document.createElement('span');
-      mark.className = 'mark ' + (a.correct ? 'ok' : 'no');
-      mark.textContent = a.correct ? '✓' : '✗';
-      mark.setAttribute('aria-label', a.correct ? 'correct' : 'wrong');
-      li.append(btn, mid, mark);
+      mark.className = 'mark';
+      mark.textContent = a.correct ? '😄' : '😢';
+      mark.setAttribute('role', 'img');
+      mark.setAttribute('aria-label', a.correct ? 'you got it right' : 'you got it wrong');
+      li.append(btn, tag, mark);
       el.reveal.appendChild(li);
     });
+  }
+
+  // On a phone there's no next player waiting, so the score can be shared instead.
+  async function shareScore() {
+    if (!game) return;
+    const url = location.origin + location.pathname + '?ref=share';
+    const text = `I scored ${game.score}/${game.answers.length} on Human or AI? in ${formatTime(game.ms)}. `
+      + `Think you can tell ${CFG.ttsName} from a real person? 🎧`;
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Human or AI?', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    window.open('https://wa.me/?text=' + encodeURIComponent(text + ' ' + url), '_blank', 'noopener');
   }
 
   /* ---------- high score ---------- */
@@ -656,16 +739,16 @@
     const mine = { name: game.name, key: game.key, score: game.score, total: game.answers.length, ms: game.ms };
     const top = board.top[0] || mine;
     const isTop = top.key === game.key;
-    el.highTitle.textContent = isTop ? 'New high score!' : 'High score to beat';
+    el.highTitle.textContent = isTop ? 'New high score! 👑' : 'The score to beat';
     el.highNum.textContent = top.score;
     el.highTotal.textContent = top.total;
     el.highName.textContent = top.name;
     el.highTime.textContent = formatTime(top.ms);
     const rank = board.me ? board.me.rank : null;
-    const place = rank ? ` That puts you #${rank} of ${board.players}.` : '';
+    const place = rank ? ` That’s #${rank} of ${board.players}.` : '';
     el.highYou.textContent = isTop
-      ? `${game.name}, you’re top of the leaderboard. Who can beat ${top.score}/${top.total}?`
-      : `${game.name}, you scored ${mine.score}/${mine.total} in ${formatTime(mine.ms)}.${place}`;
+      ? `${game.name}, you’re on top. For now. Who dares to beat ${top.score}/${top.total}?`
+      : `${game.name}, you scored ${mine.score}/${mine.total} in ${formatTime(mine.ms)}.${place} The crown is still up for grabs.`;
 
     show('high');
     if (isTop) confetti(220);
@@ -737,23 +820,24 @@
   el.ai.addEventListener('click', () => answer('ai'));
   el.quit.addEventListener('click', quit);
   el.end.addEventListener('click', endGame);
+  el.share.addEventListener('click', shareScore);
   el.challenge.addEventListener('click', goToStart);
 
   document.addEventListener('keydown', (e) => {
     if (e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
-    if (current() !== 'screen-question') return;
+    if (current() !== 'screen-question' || el.quitDialog.open) return;
     const k = e.key.toLowerCase();
     if (k === 'h') answer('human');
     else if (k === 'a') answer('ai');
     else if (k === 'r') playCurrent();
   });
 
-  // Greeting chip cycles through the same greetings as bharatgen.com.
+  // Greeting chip cycles through greetings in Indian languages, quickly. Starts with Tamil.
   function greet() {
     const g = $('greet');
     if (!g || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
-    const list = [['hi', 'नमस्ते'], ['en', 'Hello'], ['bn', 'নমস্কার'], ['te', 'నమస్కారం'], ['mr', 'नमस्कार'], ['ta', 'வணக்கம்'],
-      ['gu', 'નમસ્તે'], ['kn', 'ನಮಸ್ಕಾರ'], ['ml', 'നമസ്കാരം'], ['or', 'ନମସ୍କାର'], ['pa', 'ਸਤ ਸ੍ਰੀ ਅਕਾਲ'], ['as', 'নমস্কাৰ']];
+    const list = [['ta', 'வணக்கம்'], ['bn', 'নমস্কার'], ['te', 'నమస్కారం'], ['mr', 'नमस्कार'], ['gu', 'નમસ્તે'], ['kn', 'ನಮಸ್ಕಾರ'],
+      ['ml', 'നമസ്കാരം'], ['hi', 'नमस्ते'], ['or', 'ନମସ୍କାର'], ['pa', 'ਸਤ ਸ੍ਰੀ ਅਕਾਲ'], ['as', 'নমস্কাৰ'], ['en', 'Hello']];
     let i = 0;
     setInterval(() => {
       g.classList.add('out');
@@ -762,8 +846,8 @@
         g.lang = list[i][0];
         g.textContent = list[i][1];
         g.classList.remove('out');
-      }, 300);
-    }, 2200);
+      }, 160);
+    }, 1000);
   }
 
   function init() {
@@ -772,6 +856,7 @@
     document.querySelectorAll('[data-count]').forEach((n) => { n.textContent = CFG.gameLength; });
     document.querySelectorAll('[data-board-size]').forEach((n) => { n.textContent = CFG.leaderboardSize; });
     greet();
+    setupGoogle();
     refreshStartBoard();
     // Keep the board fresh while the start screen waits for the next player (other laptops may be playing).
     setInterval(() => { if (current() === 'screen-start' && !document.hidden) refreshStartBoard(); }, 20000);

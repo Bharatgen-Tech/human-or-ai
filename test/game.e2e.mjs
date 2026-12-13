@@ -23,7 +23,6 @@ const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, d
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
-page.on('dialog', (d) => d.accept());
 
 const shot = async (name) => { if (shots) await page.screenshot({ path: path.join(shots, name + '.png') }); };
 const active = () => page.evaluate(() => document.querySelector('.screen.active').id);
@@ -103,9 +102,9 @@ try {
   // Name checks.
   await enterName('   ');
   assert.equal(await page.textContent('label[for=name-input]'), 'What should we call you?');
-  assert.match(await page.textContent('#name-error'), /what to call you/);
+  assert.match(await page.textContent('#name-error'), /something to call you/);
   await enterName('Asha2');
-  assert.match(await page.textContent('#name-error'), /letters only/);
+  assert.match(await page.textContent('#name-error'), /Letters only/);
 
   // Game 1: Asha, 8/10.
   await enterName('asha');
@@ -119,8 +118,12 @@ try {
   assert.equal(await page.isVisible('#badge'), true, 'badge at 8/10');
   assert.equal(await page.locator('#reveal li').count(), 10, 'every answer shown');
   assert.equal(await page.locator('#reveal li.no').count(), 2);
-  assert.match(await page.textContent('#score-time'), /^\d:\d\d\.\d$/);
-  assert.notEqual(await page.textContent('#score-time'), '0:00.0', 'the clock ran');
+  assert.match(await page.textContent('#score-time'), /^\d:\d\d\.\d\d$/, 'hundredths');
+  assert.notEqual(await page.textContent('#score-time'), '0:00.00', 'the clock ran');
+  assert.equal(await page.isVisible('#btn-share'), false, 'no Share button on the booth laptop');
+  assert.deepEqual(await page.locator('#reveal li .mark').allTextContents().then((t) => [...new Set(t)].sort()), ['😄', '😢']);
+  assert.match(await page.textContent('#reveal li:first-child .tag'), /^1\. (Human|AI \(Sooktam\))$/);
+  assert.equal(await page.locator('#reveal .yours').count(), 0, 'no "You said" line');
   assert.equal(await page.isVisible('.photo-hint'), true);
   await page.waitForTimeout(3700); // confetti gone
   await fits('score');
@@ -138,7 +141,7 @@ try {
   const ms1 = Number((await csv('api/scores.csv?token=t'))[0].ms);
   const sum = rows1.reduce((t, r) => t + Number(r.clock_ms), 0);
   assert.ok(sum <= ms1 + 10 && ms1 - sum < 10 * 400, `clock ${ms1} ≈ sum of clips ${sum} plus the short gaps between clips`);
-  assert.equal(await page.textContent('#high-title'), 'New high score!');
+  assert.equal(await page.textContent('#high-title'), 'New high score! 👑');
   assert.equal(await page.textContent('#high-num'), '8');
   assert.equal(await page.textContent('#high-name'), 'Asha');
   await page.waitForTimeout(3700);
@@ -164,12 +167,12 @@ try {
   assert.ok(clips2.every((c) => !v1.has(voiceOf.get(c.id))), 'the next game gets 10 different voices');
   assert.equal(await page.textContent('#score-num'), '0');
   assert.equal(await page.isVisible('#badge'), false, 'no badge below 8/10');
-  assert.equal(await page.textContent('#score-msg'), 'Sooktam outdid your ears.');
+  assert.equal(await page.textContent('#score-msg'), 'Sooktam got you. Good.');
   await page.click('#btn-end');
   await page.locator('#screen-high.active').waitFor();
-  assert.equal(await page.textContent('#high-title'), 'High score to beat');
+  assert.equal(await page.textContent('#high-title'), 'The score to beat');
   assert.equal(await page.textContent('#high-name'), 'Asha');
-  assert.match(await page.textContent('#high-you'), /Ravi, you scored 0\/10 in .* #2 of 2\./);
+  assert.match(await page.textContent('#high-you'), /Ravi, you scored 0\/10 in .* #2 of 2\. The crown/);
   await shot('7-high-to-beat');
 
   // Offline name check: the game still starts, and the claim reaches the server later.
@@ -189,12 +192,22 @@ try {
   const taken = await fetch(base + 'api/players', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Meera', player_id: 'x', game_id: 'x' }) });
   assert.equal(taken.status, 409, 'the offline claim was sent');
 
-  // Quit mid-game: back to the name screen, no score saved, the name stays used.
+  // Quit mid-game asks first. "Keep playing" carries on; "Quit anyway" frees the name, so Meera can come back.
   await page.click('#btn-go');
   await page.click('#btn-quit');
+  await page.locator('#quit-dialog[open]').waitFor();
+  assert.match(await page.textContent('#quit-dialog'), /score won’t be saved/);
+  await page.keyboard.press('h'); // ignored while the pop-up is open
+  await page.click('#quit-dialog button[value=stay]');
+  assert.equal(await active(), 'screen-question');
+  assert.equal(await page.evaluate(() => window.__hoa.game.answers.length), 0);
+  await page.click('#btn-quit');
+  await page.click('#quit-dialog button[value=quit]');
   await page.locator('#screen-start.active').waitFor();
+  await page.waitForFunction(() => window.__hoa.jobs.items.length === 0, null, { timeout: 10000 });
   await enterName('Meera');
-  assert.match(await page.textContent('#name-error'), /already played/);
+  await page.locator('#screen-howto.active').waitFor();
+  assert.equal(await page.textContent('#howto-name'), 'Meera', 'a quitter can play again');
 
   // Everything reached the server.
   await page.waitForFunction(() => window.__hoa.answers.items.length === 0, null, { timeout: 10000 });
@@ -210,7 +223,6 @@ try {
     const mctx = await browser.newContext({ ...devices[dev] });
     const m = await mctx.newPage();
     m.on('pageerror', (e) => errors.push(dev + ': ' + e.message));
-    m.on('dialog', (d) => d.accept());
     const size = () => m.evaluate(() => [document.documentElement.scrollWidth, innerWidth, document.documentElement.scrollHeight, innerHeight]);
     await m.goto(base);
     await m.locator('#btn-start:not([disabled])').waitFor({ timeout: 15000 });
@@ -226,10 +238,22 @@ try {
     const [qw, qiw, qh, qih] = await size();
     assert.ok(qw <= qiw && qh <= qih, `${dev} clip screen ${qw}x${qh} must fit ${qiw}x${qih}`);
     assert.equal(await m.isVisible('.choice kbd'), false);
-    await m.tap('#btn-human');
-    await m.waitForFunction(() => document.getElementById('q-num').textContent === '2');
-    await m.tap('#btn-quit');
-    await m.locator('#screen-start.active').waitFor();
+    if (dev === 'Pixel 7') {
+      // Play to the end: a phone gets Share instead of End game.
+      for (let i = 0; i < 10; i++) {
+        await m.waitForFunction((n) => document.getElementById('q-num').textContent === String(n) && !window.__hoa.game.q.answered, i + 1);
+        await m.tap(i % 2 ? '#btn-ai' : '#btn-human');
+      }
+      await m.locator('#screen-score.active').waitFor();
+      assert.equal(await m.isVisible('#btn-share'), true);
+      assert.equal(await m.isVisible('#btn-end'), false);
+    } else {
+      await m.tap('#btn-human');
+      await m.waitForFunction(() => document.getElementById('q-num').textContent === '2');
+      await m.tap('#btn-quit');
+      await m.tap('#quit-dialog button[value=quit]');
+      await m.locator('#screen-start.active').waitFor();
+    }
     await mctx.close();
   }
 

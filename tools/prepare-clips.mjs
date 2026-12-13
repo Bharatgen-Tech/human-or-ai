@@ -56,10 +56,11 @@ if (humanDirs.length !== 1 || ttsDirs.length !== 1) {
 }
 
 const FILTER = [
-  // Trim silence at the start, then reverse, trim the (new) start, reverse back.
-  'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.08',
+  // Trim silence at the start, then reverse, trim the (new) start, reverse back. A quarter second of
+  // natural room is kept at each end, so a line doesn't start or stop abruptly.
+  'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.25',
   'areverse',
-  'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.08',
+  'silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.25',
   'areverse',
   // Resampling first avoids an ffmpeg 6 hang in loudnorm with trimmed 16 kHz input.
   'aresample=44100',

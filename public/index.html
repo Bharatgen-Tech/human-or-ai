@@ -34,17 +34,21 @@
   <!-- 1. Name entry, with the leaderboard alongside -->
   <section id="screen-start" class="screen start active" aria-labelledby="start-title">
     <div class="start-main">
-      <span class="hello" aria-hidden="true"><span id="greet" lang="hi">नमस्ते</span></span>
+      <span class="hello" aria-hidden="true"><span id="greet" lang="ta">வணக்கம்</span></span>
       <h1 id="start-title" class="title"><span class="k">Human</span> or <span class="ul">AI?<svg viewBox="0 0 300 18" preserveAspectRatio="none" aria-hidden="true"><path d="M4 12 C 60 4, 120 16, 180 9 S 270 6, 296 10"/></svg></span></h1>
-      <p class="lede">Can you tell a real voice from <strong data-tts>Sooktam</strong>, BharatGen’s text-to-speech model? Listen to <span data-count>10</span> voices, call each one, and beat the high score.</p>
+      <p class="lede">Can you tell a real voice from <strong data-tts>Sooktam</strong>, BharatGen’s AI voice? <span data-count>10</span> voices. One clock. Trust your ears.</p>
       <form id="name-form" class="name-form" novalidate autocomplete="off">
         <label for="name-input">What should we call you?</label>
         <div class="name-row">
-          <input id="name-input" name="name" type="text" maxlength="24" placeholder="Your first name, e.g. Priya" autocomplete="off" autocapitalize="words" spellcheck="false" aria-describedby="name-error name-note" disabled>
+          <input id="name-input" name="name" type="text" maxlength="24" placeholder="Your first name" autocomplete="off" autocapitalize="words" spellcheck="false" aria-describedby="name-error name-note" disabled>
           <button id="btn-start" class="btn big" type="submit" disabled>Loading…</button>
         </div>
         <p id="name-error" class="error" role="alert" hidden></p>
-        <p id="name-note" class="fineprint">One game per name. This name and your score appear on the leaderboard.</p>
+        <div id="google-wrap" class="google-wrap" hidden>
+          <p class="or"><span>or</span></p>
+          <div id="google-btn" class="google-btn"></div>
+        </div>
+        <p id="name-note" class="fineprint">One game per name. Your name and score go on the leaderboard.</p>
       </form>
     </div>
 
@@ -60,22 +64,22 @@
         <thead><tr><th scope="col">#</th><th scope="col">Name</th><th scope="col">Score</th><th scope="col">Time</th></tr></thead>
         <tbody></tbody>
       </table>
-      <p id="board-empty" class="board-empty" hidden>No scores yet. Be the first on the board.</p>
-      <p class="board-note">Highest score wins. If scores tie, the faster time wins.</p>
+      <p id="board-empty" class="board-empty" hidden>No scores yet. The crown is up for grabs.</p>
+      <p class="board-note">Highest score wins. Tied? The faster ears win.</p>
     </aside>
   </section>
 
   <!-- 2. How to play -->
   <section id="screen-howto" class="screen howto" aria-labelledby="howto-title">
     <p class="eyebrow">How to play</p>
-    <h2 id="howto-title" class="h-big">Hi <span id="howto-name"></span>, here’s how it works</h2>
+    <h2 id="howto-title" class="h-big">Hi <span id="howto-name"></span>, here’s the deal</h2>
     <ol class="rules">
-      <li><span class="n" aria-hidden="true">1</span><div><strong>You’ll hear <span data-count>10</span> voices, one at a time.</strong><span>Some are real people. Some are <span data-tts>Sooktam</span>, BharatGen’s AI voice.</span></div></li>
-      <li><span class="n" aria-hidden="true">2</span><div><strong>Choose Human or AI whenever you’re ready.</strong><span>Even while the voice is playing. <span class="on-keys">Click a button, or press <kbd>H</kbd> or <kbd>A</kbd>.</span><span class="on-touch">Just tap a button.</span></span></div></li>
-      <li><span class="n" aria-hidden="true">3</span><div><strong>The clock starts with the first voice.</strong><span>It runs until your last answer. You can replay a voice<span class="on-keys"> (<kbd>R</kbd>)</span>, but the clock keeps going.</span></div></li>
-      <li><span class="n" aria-hidden="true">4</span><div><strong>Highest score tops the leaderboard.</strong><span>If scores tie, the faster time wins.</span></div></li>
+      <li class="r-sky"><span class="n" aria-hidden="true">1</span><div><strong><span data-count>10</span> voices. Some human, some not.</strong><span>The not-humans are <span data-tts>Sooktam</span>, BharatGen’s AI voice. It’s good. Suspiciously good.</span></div></li>
+      <li class="r-peach"><span class="n" aria-hidden="true">2</span><div><strong>Human or AI? Your call.</strong><span>Answer any time, even mid-sentence.<span class="on-keys"> Or press <kbd>H</kbd> / <kbd>A</kbd>.</span></span></div></li>
+      <li class="r-leaf"><span class="n" aria-hidden="true">3</span><div><strong>The clock is ticking.</strong><span>It starts with voice one. Replays are allowed<span class="on-keys"> (<kbd>R</kbd>)</span>, but the clock won’t wait.</span></div></li>
+      <li class="r-tan"><span class="n" aria-hidden="true">4</span><div><strong>Top score wins.</strong><span>Tied? The faster ears take the crown.</span></div></li>
     </ol>
-    <p class="hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>Put the headphones on, or turn the volume up.</p>
+    <p class="hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg>Headphones on. Volume up. Ears ready.</p>
     <button id="btn-go" class="btn big" disabled>Getting your voices…</button>
   </section>
 
@@ -114,7 +118,7 @@
     <div class="photo-col">
       <div class="photo-card">
         <div class="pc-top">
-          <img src="brand/logo.svg" alt="BharatGen" width="1810" height="448">
+          <img src="brand/logo-white.svg" alt="BharatGen" width="1810" height="448">
           <span>Human or AI?</span>
         </div>
         <p class="eyebrow"><span id="score-name"></span>’s score</p>
@@ -135,12 +139,13 @@
           </div>
         </div>
       </div>
-      <p class="photo-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>Take a photo of your score, then end the game.</p>
-      <button id="btn-end" class="btn big">End game <span aria-hidden="true">→</span></button>
+      <p class="photo-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg><span class="on-booth">Snap a photo of your score, then end the game.</span><span class="on-phone">Screenshot this. Frame it. Flex it.</span></p>
+      <button id="btn-end" class="btn big on-booth">End game <span aria-hidden="true">→</span></button>
+      <button id="btn-share" class="btn big on-phone" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>Share my score</button>
     </div>
 
     <div class="answers-col">
-      <h3>Your answers</h3>
+      <h3>How you did</h3>
       <p class="muted"><span class="on-keys">Click</span><span class="on-touch">Tap</span> ▶ to hear any clip again.</p>
       <ol id="reveal" class="reveal"></ol>
     </div>
@@ -155,11 +160,22 @@
     <p id="high-you" class="high-you"></p>
     <button id="btn-challenge" class="btn big">Challenge the high score <span aria-hidden="true">→</span></button>
     <footer class="foot">
-      <img src="brand/logo.svg" alt="BharatGen" width="1810" height="448">
-      <span>The AI voices are <strong data-tts>Sooktam</strong>, BharatGen’s text-to-speech model.</span>
+      <span>The AI voices are <strong data-tts>Sooktam</strong>, BharatGen’s text-to-speech model. Yes, really.</span>
     </footer>
   </section>
 </main>
+
+<dialog id="quit-dialog" class="modal" aria-labelledby="quit-title">
+  <form method="dialog">
+    <p class="modal-emoji" aria-hidden="true">🫣</p>
+    <h2 id="quit-title">Leaving so soon?</h2>
+    <p>Quit now and this round won’t count, so your score won’t be saved. No hard feelings: come back and play again whenever you like.</p>
+    <div class="modal-actions">
+      <button value="stay" class="btn big" autofocus>Keep playing</button>
+      <button value="quit" class="btn big ghost">Quit anyway</button>
+    </div>
+  </form>
+</dialog>
 
 <canvas id="confetti" aria-hidden="true"></canvas>
 <script src="config.js"></script>

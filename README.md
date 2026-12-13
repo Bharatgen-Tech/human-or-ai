@@ -23,12 +23,12 @@ Open http://localhost:8080.
 
 ### How a game works
 
-1. **Name + leaderboard.** *What should we call you?* The player types their first name. **Each name can play once**: the same name in any capitals or spacing ("Priya", "priya ", "PRIYA") is refused with "Priya has already played" and the game doesn't start. Two different people called Priya can add an initial ("Priya K"). Names in Indian scripts work. The top 10 is shown alongside: highest score first, faster time breaks a tie.
+1. **Name + leaderboard.** *What should we call you?* The player types their first name. **Each name can play once**: the same name in any capitals or spacing ("Priya", "priya ", "PRIYA") is refused with "Priya has already played" and the game doesn't start. Two different people called Priya can add an initial ("Priya K"). Names in Indian scripts work. Or the player taps **Continue with Google** (once it's set up, see below), and their first name goes on the board (with an initial if the name is taken); each Google account plays once. The top 10 is shown alongside: highest score first, faster time breaks a tie. Times show hundredths (`0:41.23`).
 2. **How to play.** Four short rules, then **Start the game**. While the player reads, the game gets their 10 clips and loads them.
-3. **10 clips.** 10 different voices, each played as its human or its AI version (3 to 7 of each per game, about half and half), in a random order. See *Which clips a game gets* below. The Human/AI buttons work **from the start of each clip**, even while it plays. Keys: **H** human, **A** AI, **R** replay. *Quit game* (bottom left) ends a game without a score; the name stays used.
+3. **10 clips.** 10 different voices, each played as its human or its AI version (3 to 7 of each per game, about half and half), in a random order. See *Which clips a game gets* below. The Human/AI buttons work **from the start of each clip**, even while it plays. Keys: **H** human, **A** AI, **R** replay. *Quit game* asks first ("Leaving so soon?"); quitting saves no score and **frees the name**, so the player can come back and play again later.
    **The clock** starts when the first clip appears and runs without pausing until the last answer, so listening, replays and thinking all count. The player's time is that total.
-4. **Score.** Score, time, a one-line verdict, the badge at 8/10+, and every answer with a ▶ to hear it again. A prompt asks the player to take a photo, then **End game**.
-5. **High score.** "New high score!" when this player is top, otherwise "High score to beat", with the leader's name, score and time, and where this player ranks. **Challenge the high score** takes the next player back to step 1.
+4. **Score.** A dark score card made for photos (score, time, a cheeky one-line verdict, the badge at 8/10+), and every answer (Human or AI (Sooktam), 😄 right or 😢 wrong) with a ▶ to hear it again. On the booth laptop: take a photo, then **End game**. **On a phone** there is no next player, so instead: "Screenshot this", and **Share my score** (the phone's share sheet; WhatsApp where there isn't one).
+5. **High score** (booth laptop). "New high score! 👑" when this player is top, otherwise "The score to beat", with the leader's name, score and time, and where this player ranks. **Challenge the high score** takes the next player back to step 1.
 
 Settings (clips per game, badge score, leaderboard size, API address) are in `public/config.js`.
 
@@ -49,7 +49,7 @@ There are **100 voices**. Each is a real person's recording plus Sooktam's clone
 
 The 200 clips in `public/clips/` (100 human, 100 Sooktam) came from the *Human Audio* and *TTS Audio (AI)* bundles. `tools/clip-map.json` (not deployed) records each clip's original file, its voice, its length and where it was cut.
 
-**Lengths are matched.** The human recordings were 4.7–16.7 s long and the Sooktam clips 1.4–4.6 s, so length alone would have given every answer away. Each human recording is cut at the quietest moment (a pause between words) near the length of its Sooktam clone, with a short fade. Now both run about 1.5–5 s: human median 2.9 s, Sooktam 2.5 s. Run with `--keep-length` to keep whole recordings instead.
+**Lengths are matched.** The human recordings were 4.7–16.7 s long and the Sooktam clips 1.4–4.6 s, so length alone would have given every answer away. Each human recording is cut at the quietest moment (a pause between words) near the length of its Sooktam clone, with a short fade. Now both run about 1.5–5 s: human median 3.1 s, Sooktam 2.8 s (each clip keeps a quarter second of natural room at each end). **For longer clips, longer Sooktam lines are needed**: the human recordings are long enough already, and are cut to match whatever the Sooktam lines are. Run with `--keep-length` to keep whole recordings instead.
 
 **To add or replace clips** (keep it to one complete set: the folder you give replaces what's there):
 
@@ -63,7 +63,8 @@ A new clip set gets a new version, and the deck starts afresh for it. Unchanged 
 
 | Endpoint | What it does |
 |---|---|
-| `POST /api/players` | Claims a first name (409 if it has played) |
+| `POST /api/players` | Claims a first name (409 if it has played), or signs in with Google |
+| `POST /api/release` | Frees the name of a player who quit (only their own game, only without a score) |
 | `POST /api/answers` | Saves answers |
 | `POST /api/scores` | Saves a player's final score and time |
 | `POST /api/deal` | The next places in the shared deck of voices, for a new game |
@@ -90,6 +91,16 @@ curl -X POST https://human-or-ai-booth.vercel.app/api/admin \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
   -d '{"action":"reset","confirm":"RESET"}'
 ```
+
+### Continue with Google (optional)
+
+The name screen can offer **Continue with Google** next to typing a name. It stays hidden until it has a Google OAuth client:
+
+1. In Google Cloud Console: **APIs & Services → Credentials → Create credentials → OAuth client ID**, type **Web application**. Under *Authorised JavaScript origins* add `https://human-or-ai-booth.vercel.app`. (If asked, set up the consent screen first: app name "Human or AI?", External, your support email.)
+2. Copy the **Client ID** (ends in `.apps.googleusercontent.com`).
+3. Paste it as `googleClientId` in `public/config.js`, and add it in Vercel as the environment variable `GOOGLE_CLIENT_ID`. Redeploy.
+
+The server checks each sign-in with Google. Only the first name is shown; the Google account is stored only as a hash (to allow one game per account), and no email address is kept. After each sign-in the laptop forgets the account, so the next player isn't signed in as the last.
 
 ### Scoreboard and headline stat
 

@@ -39,7 +39,7 @@ const upstash = http.createServer(async (req, res) => {
 // --- the functions, routed like vercel.json does ---
 const fn = (name) => require(`../api/${name}.js`);
 const routes = {
-  '/api/answers': fn('answers'), '/api/players': fn('players'), '/api/scores': fn('scores'), '/api/deal': fn('deal'),
+  '/api/answers': fn('answers'), '/api/players': fn('players'), '/api/scores': fn('scores'), '/api/deal': fn('deal'), '/api/release': fn('release'),
   '/api/leaderboard': fn('leaderboard'), '/api/scoreboard': fn('scoreboard'), '/api/admin': fn('admin'),
   '/api/results.csv': fn('results'),
 };

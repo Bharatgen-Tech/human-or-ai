@@ -15,4 +15,10 @@ window.GAME_CONFIG = {
 
   // Name of the AI voice, as shown to players (BharatGen's text-to-speech model family).
   ttsName: 'Sooktam',
+
+  // "Continue with Google" on the name screen, next to typing a name. Paste the OAuth client ID from
+  // Google Cloud (APIs & Services > Credentials > OAuth client ID, type "Web application", with
+  // https://human-or-ai-booth.vercel.app as an authorised JavaScript origin), and set the same value as
+  // GOOGLE_CLIENT_ID in the Vercel project. Leave empty to offer typing a name only.
+  googleClientId: '',
 };
