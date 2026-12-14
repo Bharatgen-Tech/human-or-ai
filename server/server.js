@@ -3,9 +3,11 @@
 // - Serves the game from ../public
 // - The same API as the Vercel functions in api/ (see lib/api.js):
 //   POST /api/answers, /api/players, /api/release, /api/scores, /api/deal, /api/admin
-//   GET  /api/leaderboard, /api/scoreboard, /api/results.csv, /api/scores.csv
+//   GET  /api/leaderboard, /api/scoreboard, /api/results.csv, /api/scores.csv, /api/health
 //
-// Data is kept in data/store.jsonl, so nothing is lost if the process restarts.
+// Where data is kept depends on the environment (see lib/store.js): REDIS_URL (any Redis, e.g. AWS
+// ElastiCache), else Upstash over HTTPS (KV_REST_API_URL + KV_REST_API_TOKEN), else data/store.jsonl.
+// Run more than one copy of the server only with Redis or Upstash: the file is per machine.
 
 'use strict';
 
@@ -15,6 +17,7 @@ const path = require('node:path');
 
 const api = require('../lib/api.js');
 const { createFileStore } = require('../lib/file-store.js');
+const { pickStore } = require('../lib/store.js');
 const { send, run } = require('../lib/http.js');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -60,8 +63,16 @@ function serveStatic(req, res, urlPath) {
   });
 }
 
-function createServer({ dataDir = path.join(ROOT, 'data'), adminToken = process.env.ADMIN_TOKEN, allowOrigin = process.env.ALLOW_ORIGIN || '' } = {}) {
-  const store = createFileStore(dataDir);
+// Options: store (a store object), or dataDir (use a file there), or neither (pick from the environment).
+function createServer({ store, storeKind, dataDir, adminToken = process.env.ADMIN_TOKEN, allowOrigin = process.env.ALLOW_ORIGIN || '' } = {}) {
+  if (!store) {
+    const picked = dataDir
+      ? { kind: 'file', store: createFileStore(dataDir) }
+      : pickStore({ dataDir: process.env.DATA_DIR || path.join(ROOT, 'data') });
+    store = picked.store;
+    storeKind = picked.kind;
+  }
+  storeKind = storeKind || store.kind || 'custom';
 
   const routes = {
     'POST /api/answers': ({ body }) => api.postAnswers(store, body),
@@ -72,6 +83,7 @@ function createServer({ dataDir = path.join(ROOT, 'data'), adminToken = process.
     'POST /api/admin': ({ body, headers, query }) => api.postAdmin(store, body, api.bearer(headers) || query.get('token'), adminToken),
     'GET /api/leaderboard': ({ query }) => api.getLeaderboard(store, query),
     'GET /api/scoreboard': () => api.getScoreboard(store),
+    'GET /api/health': () => api.getHealth(store, storeKind),
     'GET /api/results.csv': ({ query }) => api.getResults(store, query, adminToken),
     'GET /api/scores.csv': ({ query }) => {
       query.set('table', 'scores');
@@ -99,7 +111,7 @@ function createServer({ dataDir = path.join(ROOT, 'data'), adminToken = process.
     serveStatic(req, res, p);
   });
 
-  return { server, store };
+  return { server, store, storeKind };
 }
 
 module.exports = { createServer };
@@ -109,7 +121,16 @@ if (require.main === module) {
   if (!process.env.ADMIN_TOKEN) {
     console.warn('ADMIN_TOKEN is not set: CSV downloads and admin actions are disabled until you set it.');
   }
-  createServer().server.listen(port, () => {
-    console.log(`Human or AI? running at http://localhost:${port}`);
+  const { server, store, storeKind } = createServer();
+  server.listen(port, () => {
+    console.log(`Human or AI? running at http://localhost:${port} (storage: ${storeKind})`);
+    if (storeKind === 'file') console.warn('Storage is a local file: fine for one server; set REDIS_URL before running more than one.');
   });
+  // Finish requests in flight on a restart or deploy (SIGTERM from systemd, Docker, ECS or Kubernetes).
+  const stop = () => {
+    server.close(() => { if (store.close) store.close(); process.exit(0); });
+    setTimeout(() => process.exit(0), 10000).unref();
+  };
+  process.on('SIGTERM', stop);
+  process.on('SIGINT', stop);
 }

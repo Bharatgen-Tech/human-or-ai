@@ -1,0 +1,47 @@
+# Human or AI? (BharatGen booth game)
+
+A listening game: players hear 10 voice clips, some real people and some BharatGen's text-to-speech
+model Sooktam, and call each one Human or AI against the clock. Played on the booth laptop and on phones.
+README.md explains the game and its data; DEPLOY-AWS.md explains hosting it on AWS.
+
+## Layout
+
+- `public/`: the game, plain HTML/CSS/JS with no build step. `app.js` is the game flow, `deck.js` decides which clips each game gets, `config.js` holds settings, and `clips/` has 200 MP3s plus `manifest.json`.
+- `lib/`: server logic shared by every host.
+  - `api.js`: every endpoint, written over a small store interface.
+  - `core.js`: validation, CSV, the leaderboard.
+  - Stores: `file-store.js`, `redis-store.js` (Upstash REST), `redis-tcp-store.js` (any Redis), and `store.js`, which picks one from the environment.
+- `server/server.js`: standalone Node server (no npm packages). Serves `public/` and `/api`. This is what runs on AWS.
+- `api/`: the same endpoints as Vercel functions, for the Vercel deployment.
+- `tools/`:
+  - `prepare-clips.mjs`: turns recordings into game clips; needs ffmpeg.
+  - `migrate-data.mjs`: copies data between stores.
+  - `scoreboard.mjs`: stats from results.csv.
+- `test/`: API tests on every store, deck rules, and an end-to-end browser test (Playwright).
+
+## Commands
+
+```bash
+npm start            # node server/server.js on :8080 (storage from env: REDIS_URL, else Upstash, else data/)
+npm test             # API + deck tests; the Redis tests run when redis-server is installed
+npm run test:e2e     # full games in Chromium at laptop and phone sizes (needs Playwright)
+npm run clips -- <folder>   # rebuild public/clips from recordings (needs ffmpeg)
+```
+
+Run `npm test` and `npm run test:e2e` before every commit that touches `public/`, `lib/`, `server/` or `api/`.
+
+## Rules for this repo
+
+- No dependencies: keep it plain Node and browser JS. The Redis client in `lib/redis-tcp-store.js` is hand-written for that reason.
+- These are duplicated between browser and server and must stay identical:
+  - `cleanName` (in `public/app.js` and `lib/core.js`);
+  - `formatTime` (m:ss.cc, in both files).
+- Every screen must fit a 1280×600 laptop window without scrolling, and the clip screen must fit phones down to the iPhone SE. The e2e test checks both.
+- A clip's label never changes: human recordings are `source: "human"`, Sooktam clips are `source: "tts"`. Don't put both versions of one `voice` in a game (see `deck.js`).
+- Production data: never run the admin `reset`, delete keys, or overwrite stores without the user's explicit go-ahead. `migrate-data.mjs` only adds missing data.
+- Secrets (`ADMIN_TOKEN`, `REDIS_URL` with its password, Upstash tokens) live only in environment variables or the secrets store. Never commit them or print them.
+- Wording is BharatGen's: plain, factual, a little cheeky in the game copy. Model name is Sooktam (`ttsName` in config.js).
+
+## Open request from the user
+
+- **Attempt number:** store each player's attempt number alongside their score and time. Before building it, remind the user and ask whether to include it in the update. Also ask whether quit (unfinished) games count as attempts: quitting frees the name, so one name can play more than once.

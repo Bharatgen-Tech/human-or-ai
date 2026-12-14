@@ -73,6 +73,7 @@ A new clip set gets a new version, and the deck starts afresh for it. Unchanged 
 | `GET /api/results.csv?token=…` | Every answer as CSV (needs `ADMIN_TOKEN`) |
 | `GET /api/scores.csv?token=…` | One row per player, best first: rank, name, score, time |
 | `POST /api/admin` | Release a name, or reset everything (needs `ADMIN_TOKEN`) |
+| `GET /api/health` | 200 when the server can reach its storage (for load balancers) |
 
 `results.csv` columns: `answer_id, player_id, player_name, game_id, first_game, position, clip_id, source, guess, correct, heard_full, ms_to_answer, clock_ms, replays, answered_at, received_at, ref, device`. `heard_full` is false when the player answered during the first play; `ms_to_answer` is from the end of the first play to the answer; `clock_ms` is the time from that clip appearing to the answer. The only personal detail collected is the first name the player types, which is shown on the leaderboard (the name screen says so).
 
@@ -132,15 +133,15 @@ Check it worked: `https://<your-app>.vercel.app/api/scoreboard` should return JS
 
 From a laptop with the Vercel CLI, `npx vercel --prod` in this folder deploys the same thing.
 
-### Other hosting
+### AWS and other hosting
 
-`server/server.js` is a dependency-free Node server with the same API, storing everything in `data/store.jsonl`. It runs as-is on any small VM or Node host (Render, Railway, Fly.io, a company server):
+**See [DEPLOY-AWS.md](DEPLOY-AWS.md)** for running the game on your own AWS node or cluster: Docker, systemd or Kubernetes, ElastiCache or any Redis, HTTPS, health checks, and moving the data across from Vercel with `tools/migrate-data.mjs`.
+
+In short: `server/server.js` is a dependency-free Node server with the same API as the Vercel functions. It keeps data in Redis (`REDIS_URL`), Upstash (`KV_REST_API_URL` + `KV_REST_API_TOKEN`) or, for a single server, a file in `data/`:
 
 ```bash
-ADMIN_TOKEN=choose-a-secret PORT=8080 npm start
+ADMIN_TOKEN=choose-a-secret REDIS_URL=redis://127.0.0.1:6379 PORT=8080 npm start
 ```
-
-To host the page on a static CDN instead and keep the API elsewhere, set `apiUrl` in `public/config.js` to the API's address and start the server with `ALLOW_ORIGIN=https://your-game-domain`. The API logic lives in `lib/api.js` over a small key-value interface, so another store only needs those few functions (see `lib/file-store.js`).
 
 ### Before the event
 
@@ -164,8 +165,10 @@ npm run test:e2e    # plays full games in a laptop-sized browser: answering mid-
 ```
 public/            the game (index.html, app.js, deck.js, styles.css, config.js, clips/, brand/)
 api/               Vercel functions (thin wrappers around lib/api.js)
-lib/               the API logic, validation, Upstash Redis and file storage
-server/server.js   standalone Node server for any other host
-tools/             prepare-clips, clip-map.json, placeholders, scoreboard, share image
+lib/               the API logic, validation, and the stores: Upstash, Redis (TCP), file
+server/server.js   standalone Node server for AWS or any other host (see DEPLOY-AWS.md)
+Dockerfile         container image of that server
+CLAUDE.md          notes for Claude Code working on this repo
+tools/             prepare-clips, migrate-data, clip-map.json, placeholders, scoreboard, share image
 test/              server tests and end-to-end test
 ```

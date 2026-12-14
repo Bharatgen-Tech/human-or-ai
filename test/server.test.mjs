@@ -39,3 +39,9 @@ test('serves the game but not files outside public/', async () => {
     assert.doesNotMatch(await res.text(), /createServer|answer_id/);
   }
 });
+
+test('health check reports the storage', async () => {
+  const r = await fetch(base + '/api/health');
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { ok: true, storage: 'file' });
+});

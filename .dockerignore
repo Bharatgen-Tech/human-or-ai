@@ -1,0 +1,12 @@
+.git
+.vercel
+.env*
+node_modules
+data
+test
+api
+tools
+!tools/migrate-data.mjs
+*.md
+vercel.json
+.vercelignore
