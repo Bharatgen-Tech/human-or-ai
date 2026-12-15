@@ -1,13 +1,16 @@
 // Reference backend for the "Human or AI?" booth game, for hosts other than Vercel.
 // Zero dependencies: runs on any machine with Node 18+.
-// - Serves the game from ../public
+// - Serves the game from ../public (behind Appwrite Google / email-OTP auth when configured)
 // - The same API as the Vercel functions in api/ (see lib/api.js):
 //   POST /api/answers, /api/players, /api/release, /api/scores, /api/deal, /api/admin
-//   GET  /api/leaderboard, /api/scoreboard, /api/results.csv, /api/scores.csv, /api/health
+//   GET  /api/leaderboard, /api/scoreboard, /api/results.csv, /api/scores.csv, /api/health, /api/me
 //
 // Where data is kept depends on the environment (see lib/store.js): REDIS_URL (any Redis, e.g. AWS
 // ElastiCache), else Upstash over HTTPS (KV_REST_API_URL + KV_REST_API_TOKEN), else data/store.jsonl.
 // Run more than one copy of the server only with Redis or Upstash: the file is per machine.
+//
+// Auth (optional until AUTH_REQUIRED=1): set APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID, FORM_SECRET.
+// Google also needs GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, APPWRITE_API_KEY. See .env.example.
 
 'use strict';
 
@@ -19,6 +22,7 @@ const api = require('../lib/api.js');
 const { createFileStore } = require('../lib/file-store.js');
 const { pickStore } = require('../lib/store.js');
 const { send, run } = require('../lib/http.js');
+const auth = require('../lib/auth');
 
 const ROOT = path.resolve(__dirname, '..');
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -52,12 +56,12 @@ function serveStatic(req, res, urlPath) {
     const cache = ext === '.mp3' || ext === '.m4a' || ext === '.png' || ext === '.woff2'
       ? 'public, max-age=31536000, immutable'
       : 'no-cache';
-    res.writeHead(200, {
-      'Content-Type': MIME[ext] || 'application/octet-stream',
-      'Content-Length': st.size,
-      'Cache-Control': cache,
-      'X-Content-Type-Options': 'nosniff',
-    });
+    // setHeader (not writeHead) so a sliding session Set-Cookie from the auth gate is kept.
+    res.statusCode = 200;
+    res.setHeader('Content-Type', MIME[ext] || 'application/octet-stream');
+    res.setHeader('Content-Length', st.size);
+    res.setHeader('Cache-Control', cache);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     if (req.method === 'HEAD') return res.end();
     fs.createReadStream(file).pipe(res);
   });
@@ -91,24 +95,37 @@ function createServer({ store, storeKind, dataDir, adminToken = process.env.ADMI
     },
   };
 
-  const server = http.createServer((req, res) => {
-    const p = new URL(req.url, 'http://local').pathname;
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://local');
+    const p = url.pathname;
 
-    if (p.startsWith('/api/')) {
-      // CORS, only if the game is hosted on a different domain from this API.
-      if (allowOrigin) {
-        res.setHeader('Access-Control-Allow-Origin', allowOrigin);
-        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    try {
+      // Auth routes (/login, /auth/*) are public; everything else needs a session when auth is on.
+      const handled = await auth.dispatchAuth(req, res, url);
+      if (handled !== false) return;
+
+      const g = await auth.gate(req, res, p);
+      if (!g.allowed) return;
+
+      if (p.startsWith('/api/')) {
+        if (allowOrigin) {
+          res.setHeader('Access-Control-Allow-Origin', allowOrigin);
+          res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+          res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+          res.setHeader('Access-Control-Allow-Credentials', 'true');
+        }
+        if (req.method === 'OPTIONS') return send(res, 204, '');
+        const key = Object.keys(routes).find((k) => k.endsWith(' ' + p));
+        if (!key) return send(res, 404, { error: 'not found' });
+        return run(req, res, key.split(' ')[0], routes[key]);
       }
-      if (req.method === 'OPTIONS') return send(res, 204, '');
-      const key = Object.keys(routes).find((k) => k.endsWith(' ' + p));
-      if (!key) return send(res, 404, { error: 'not found' });
-      return run(req, res, key.split(' ')[0], routes[key]);
-    }
 
-    if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
-    serveStatic(req, res, p);
+      if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
+      serveStatic(req, res, p);
+    } catch (e) {
+      console.error(e);
+      if (!res.headersSent) send(res, 500, { error: 'internal error' });
+    }
   });
 
   return { server, store, storeKind };
@@ -118,15 +135,25 @@ module.exports = { createServer };
 
 if (require.main === module) {
   const port = Number(process.env.PORT) || 8080;
+  try {
+    auth.assertAuthConfig();
+  } catch (e) {
+    console.error(e.message);
+    process.exit(1);
+  }
   if (!process.env.ADMIN_TOKEN) {
     console.warn('ADMIN_TOKEN is not set: CSV downloads and admin actions are disabled until you set it.');
+  }
+  if (!auth.AUTH_ENABLED) {
+    console.warn('Auth is off: set APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID and FORM_SECRET to require sign-in.');
+  } else {
+    console.log(`Auth on (Google ${auth.GOOGLE_ENABLED ? 'enabled' : 'off'}; email OTP on).`);
   }
   const { server, store, storeKind } = createServer();
   server.listen(port, () => {
     console.log(`Human or AI? running at http://localhost:${port} (storage: ${storeKind})`);
     if (storeKind === 'file') console.warn('Storage is a local file: fine for one server; set REDIS_URL before running more than one.');
   });
-  // Finish requests in flight on a restart or deploy (SIGTERM from systemd, Docker, ECS or Kubernetes).
   const stop = () => {
     server.close(() => { if (store.close) store.close(); process.exit(0); });
     setTimeout(() => process.exit(0), 10000).unref();

@@ -70,23 +70,42 @@ Run `npm run clips -- path/to/folder` on the folder holding those two. Each lang
 
 A new clip set gets a new version, and the deck starts afresh for it. Unchanged recordings keep their clip ids, so results from before and after line up.
 
-### Data
+### Data — what is stored where
+
+Two separate stores:
+
+**1. Appwrite (identity — only when the sign-in gate is on)**  
+Users, email verification, sessions, and OTP tokens live in Appwrite. This app never writes those into Redis/files. The browser holds a signed HttpOnly cookie (`session`) whose payload is an Appwrite session secret; Appwrite is the source of truth. A short in-memory cache remembers the user for `SESSION_CACHE_TTL` seconds so most requests do not call Appwrite.
+
+**2. Game store (Redis / Upstash / `data/store.jsonl`)** — keys:
+
+| Key | Fields / values |
+|---|---|
+| `hoa:players` | `name_key` → `{ name, name_key, player_id, game_id, claimed_at, google? }` |
+| `hoa:google` | `sha256(google:sub)[:32]` → `name_key` (one game per Google account; **no email**) |
+| `hoa:scores` | `name_key` → `{ name, score, time_ms, … }` |
+| `hoa:answers` | `answer_id` → full answer row (clip, guess, timing, device, …) |
+| `hoa:deal` | Shared deck cursor / seed for voice dealing |
+| `hoa:epoch` | Bumped on admin reset so booth laptops drop local caches |
+
+Personal data in the game store: the **display name** on the leaderboard, optional hashed Google `sub`, and answer metadata. Sign-in **email** stays in Appwrite only.
 
 | Endpoint | What it does |
 |---|---|
-| `POST /api/players` | Claims a first name (409 if it has played), or signs in with Google |
+| `POST /api/players` | Claims a first name (409 if it has played), or signs in with Google (GIS) |
 | `POST /api/release` | Frees the name of a player who quit (only their own game, only without a score) |
 | `POST /api/answers` | Saves answers |
 | `POST /api/scores` | Saves a player's final score and time |
 | `POST /api/deal` | The next places in the shared deck of voices (one deck per language), for a new game |
 | `GET /api/leaderboard` | Top scores: names, scores and times only |
 | `GET /api/scoreboard` | Totals per source (how often each was judged human) |
+| `GET /api/me` | Signed-in Appwrite user (or `{ auth_enabled: false }`) |
 | `GET /api/results.csv?token=…` | Every answer as CSV (needs `ADMIN_TOKEN`) |
 | `GET /api/scores.csv?token=…` | One row per player, best first: rank, name, score, time |
 | `POST /api/admin` | Release a name, or reset everything (needs `ADMIN_TOKEN`) |
-| `GET /api/health` | 200 when the server can reach its storage (for load balancers) |
+| `GET /api/health` | 200 when the server can reach its storage (for load balancers; public) |
 
-`results.csv` columns: `answer_id, player_id, player_name, game_id, first_game, position, clip_id, source, guess, correct, heard_full, ms_to_answer, clock_ms, replays, answered_at, received_at, ref, device`. `heard_full` is false when the player answered during the first play; `ms_to_answer` is from the end of the first play to the answer; `clock_ms` is the time from that clip appearing to the answer. The only personal detail collected is the first name the player types, which is shown on the leaderboard (the name screen says so).
+`results.csv` columns: `answer_id, player_id, player_name, game_id, first_game, position, clip_id, source, guess, correct, heard_full, ms_to_answer, clock_ms, replays, answered_at, received_at, ref, device`.
 
 **Let someone play again** (for example if their game was interrupted):
 
@@ -104,15 +123,35 @@ curl -X POST https://human-or-ai-booth.vercel.app/api/admin \
   -d '{"action":"reset","confirm":"RESET"}'
 ```
 
-### Continue with Google (optional)
+### Sign-in gate (Google + email OTP)
 
-The name screen can offer **Continue with Google** next to typing a name. It stays hidden until it has a Google OAuth client:
+The whole app can sit behind the same **Appwrite** auth as `param25-techfest-bff`: Google OAuth (PKCE) and email one-time codes. When configured, unauthenticated browsers are sent to `/login`; APIs return 401. Brand assets and `/api/health` stay public.
 
-1. In Google Cloud Console: **APIs & Services → Credentials → Create credentials → OAuth client ID**, type **Web application**. Under *Authorised JavaScript origins* add `https://human-or-ai-booth.vercel.app`. (If asked, set up the consent screen first: app name "Human or AI?", External, your support email.)
-2. Copy the **Client ID** (ends in `.apps.googleusercontent.com`).
-3. Paste it as `googleClientId` in `public/config.js`, and add it in Vercel as the environment variable `GOOGLE_CLIENT_ID`. Redeploy.
+Copy `.env.example` → `.env` and set at least:
 
-The server checks each sign-in with Google. Only the first name is shown; the Google account is stored only as a hash (to allow one game per account), and no email address is kept. After each sign-in the laptop forgets the account, so the next player isn't signed in as the last.
+| Variable | Purpose |
+|---|---|
+| `APPWRITE_ENDPOINT` | Appwrite API base (`…/v1`) |
+| `APPWRITE_PROJECT_ID` | Project id |
+| `FORM_SECRET` | ≥32 chars; signs session cookies (`openssl rand -hex 32`) |
+| `PUBLIC_URL` | Public origin(s), e.g. `https://your-host` |
+| `APPWRITE_API_KEY` | `users.read` + `users.write` (needed for Google) |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Web OAuth client; redirect URI `{PUBLIC_URL}/auth/callback` |
+| `ALLOWED_EMAIL_DOMAINS` | Optional allow-list (e.g. `bharatgen.com`) |
+| `AUTH_REQUIRED=1` | Fail startup if auth env is missing |
+
+Email OTP works with Appwrite + `FORM_SECRET` alone. Google also needs the client id/secret and API key. Same Appwrite project as the techfest BFF is fine.
+
+Routes: `/login`, `/auth/google`, `/auth/callback`, `/auth/otp/send`, `/auth/otp/verify`, `/logout`, `/api/me`.
+
+### Continue with Google on the name screen (optional, separate)
+
+After sign-in, the name screen can still offer **Continue with Google** instead of typing a name (one game per Google account for the leaderboard). That uses GIS + `GOOGLE_CLIENT_ID` / `googleClientId` in `public/config.js` and is independent of the Appwrite gate above.
+
+1. In Google Cloud Console: **APIs & Services → Credentials → Create credentials → OAuth client ID**, type **Web application**. Under *Authorised JavaScript origins* add your game origin.
+2. Paste the Client ID as `googleClientId` in `public/config.js` (and as `GOOGLE_CLIENT_ID` for the server).
+
+Only the first name is shown on the board; the account is stored as a hash — no email in the game store.
 
 ### Scoreboard and headline stat
 
@@ -175,10 +214,12 @@ npm run test:e2e    # plays full games in a laptop-sized browser: answering mid-
 ### Files
 
 ```
-public/            the game (index.html, app.js, deck.js, languages.js, styles.css, config.js, clips/, brand/)
-api/               Vercel functions (thin wrappers around lib/api.js)
-lib/               the API logic, validation, and the stores: Upstash, Redis (TCP), file
+public/            the game (index.html, app.js, deck.js, languages.js, styles.css, config.js, clips/, brand/, auth/)
+api/               Vercel functions (thin wrappers around lib/api.js) + auth.js, me.js
+lib/               API logic, stores, and lib/auth (Appwrite Google + OTP gate)
 server/server.js   standalone Node server for AWS or any other host (see DEPLOY-AWS.md)
+middleware.js      Vercel Edge bounce to /login when auth env is set
+.env.example       Appwrite / Google / store env vars
 Dockerfile         container image of that server
 CLAUDE.md          notes for Claude Code working on this repo
 tools/             prepare-clips, migrate-data, clip-map.json, placeholders, scoreboard, share image

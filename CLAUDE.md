@@ -10,6 +10,7 @@ README.md explains the game and its data; DEPLOY-AWS.md explains hosting it on A
 - `lib/`: server logic shared by every host.
   - `api.js`: every endpoint, written over a small store interface.
   - `core.js`: validation, CSV, the leaderboard.
+  - `auth/`: Appwrite Google OAuth + email OTP (same model as param25-techfest-bff). Default-deny gate when `APPWRITE_*` + `FORM_SECRET` are set.
   - Stores: `file-store.js`, `redis-store.js` (Upstash REST), `redis-tcp-store.js` (any Redis), and `store.js`, which picks one from the environment.
 - `server/server.js`: standalone Node server (no npm packages). Serves `public/` and `/api`. This is what runs on AWS.
 - `api/`: the same endpoints as Vercel functions, for the Vercel deployment.

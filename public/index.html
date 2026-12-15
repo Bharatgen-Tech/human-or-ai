@@ -27,7 +27,13 @@
 
 <header class="topbar">
   <img class="logo" src="brand/logo.svg" alt="BharatGen" width="1810" height="448">
-  <span id="who" class="who" hidden>Playing: <strong id="who-name"></strong></span>
+  <div class="topbar-end">
+    <span id="who" class="who" hidden>Playing: <strong id="who-name"></strong></span>
+    <span id="auth-user" class="auth-user" hidden></span>
+    <form id="logout-form" class="logout-form" method="post" action="/logout" hidden>
+      <button type="submit" class="btn-logout">Sign out</button>
+    </form>
+  </div>
 </header>
 
 <main id="app">

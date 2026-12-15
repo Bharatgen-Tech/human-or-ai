@@ -87,8 +87,20 @@ body {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
 }
 .logo { height: clamp(24px, 3.6vh, 34px); width: auto; display: block; }
+.topbar-end { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .who { font-size: .95rem; color: var(--muted); }
 .who strong { color: var(--charcoal); font-weight: 600; }
+.auth-user {
+  font-size: .85rem; color: var(--muted); max-width: 180px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.logout-form { margin: 0; }
+.btn-logout {
+  appearance: none; border: 1px solid var(--line); background: var(--white);
+  color: var(--ink); font: inherit; font-size: .85rem; font-weight: 600;
+  min-height: 36px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+}
+.btn-logout:hover { border-color: var(--neel); background: var(--sky-soft); }
 
 #app {
   flex: 1; display: flex; flex-direction: column;

@@ -39,8 +39,9 @@ For B:
 | `ADMIN_TOKEN` | yes | Long random secret for CSV downloads and admin actions. Reuse the Vercel one if you like (Vercel → project → Settings → Environment Variables). |
 | `REDIS_URL` | option B | Redis connection URL, as above. |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | option A | Upstash REST URL and token (Vercel env vars of the same names, or the Upstash console). |
-| `PORT` | no | Port to listen on. Default `8080`. |
-| `DATA_DIR` | no | Folder for option C. Default `data/` next to the code (`/app/data` in Docker). |
+| `PORT` | no | Port to listen on. Default `8080` locally; Docker image defaults to `8000` (same as Patram 15). |
+| `DATA_DIR` | no | Folder for option C. Default `data/` next to the code (`/data` in Docker). |
+| `CLIENT_IP_HEADER` | behind a proxy | Visitor IP for auth rate limits (e.g. `CF-Connecting-IP` on Cloudflare). |
 | `GOOGLE_CLIENT_ID` | only for "Continue with Google" | Must match `googleClientId` in `public/config.js`. See README, *Continue with Google*. |
 | `ALLOW_ORIGIN` | rarely | Only if the page is served from a different domain from this API. |
 
@@ -54,11 +55,11 @@ Pick the one that matches the node.
 
 ```bash
 docker build -t human-or-ai .
-docker run -d --name human-or-ai --restart unless-stopped -p 8080:8080 \
+docker run -d --name human-or-ai --restart unless-stopped -p 8000:8000 \
   --env-file /etc/human-or-ai.env human-or-ai
 ```
 
-The image is built on the official Node 22 Alpine image, pulled from Amazon ECR Public. It runs as a non-root user and has a built-in health check (`/api/health`). For ECS or EKS, push it to your ECR repository, then use the health check and probes below.
+The image follows the same deploy conventions as Patram 15: Node 22 bookworm-slim from Amazon ECR Public, workdir `/srv`, system user uid `10001`, data volume `/data`, port `8000`, and a built-in health check (`/api/health`). For ECS or EKS, push it to your ECR repository, then use the health check and probes below.
 
 ### systemd (straight on an EC2 / application node)
 
@@ -100,9 +101,9 @@ Then `sudo systemctl daemon-reload && sudo systemctl enable --now human-or-ai`, 
 ### Kubernetes (EKS)
 
 A Deployment with 2 or more replicas, needing option A or B:
-- container port 8080;
-- env from a Secret (`ADMIN_TOKEN`, `REDIS_URL`);
-- `readinessProbe` and `livenessProbe`: `httpGet` path `/api/health`, port 8080;
+- container port 8000;
+- env from a Secret (`ADMIN_TOKEN`, `REDIS_URL`, and auth vars if used);
+- `readinessProbe` and `livenessProbe`: `httpGet` path `/api/health`, port 8000;
 - resources around 50m CPU and 128Mi memory per replica is plenty.
 
 A Service plus your usual Ingress or ALB in front. On SIGTERM the server finishes requests in flight before exiting.
@@ -113,7 +114,8 @@ A Service plus your usual Ingress or ALB in front. On SIGTERM the server finishe
 - **Health check:** `GET /api/health`. It returns `200 {"ok":true,"storage":"redis"}` when the store can be reached, and `503` when it can't.
 - No sticky sessions are needed, and any server can answer any request.
 - The clips (`/clips/*.mp3`) have content-hashed names and are served with a one-year cache header. A CDN (CloudFront) in front is optional.
-- For nginx as a reverse proxy, a plain `proxy_pass http://127.0.0.1:8080;` works. The API bodies are small (64 KB max).
+- For nginx as a reverse proxy, a plain `proxy_pass http://127.0.0.1:8000;` works. The API bodies are small (64 KB max).
+- Behind Cloudflare / ingress, set `CLIENT_IP_HEADER` so auth rate limits see the visitor IP.
 
 ## 5. Move the data from Vercel (options B and C)
 

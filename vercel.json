@@ -10,6 +10,18 @@
     {
       "source": "/api/scores.csv",
       "destination": "/api/results?table=scores"
+    },
+    {
+      "source": "/login",
+      "destination": "/api/auth?p=/login"
+    },
+    {
+      "source": "/logout",
+      "destination": "/api/auth?p=/logout"
+    },
+    {
+      "source": "/auth/(.*)",
+      "destination": "/api/auth?p=/auth/$1"
     }
   ],
   "headers": [

@@ -28,6 +28,7 @@
   const $ = (id) => document.getElementById(id);
   const el = {
     banner: $('placeholder-banner'), who: $('who'), whoName: $('who-name'),
+    authUser: $('auth-user'), logoutForm: $('logout-form'),
     form: $('name-form'), name: $('name-input'), start: $('btn-start'), nameErr: $('name-error'),
     board: $('board'), boardEmpty: $('board-empty'), boardCount: $('board-count'),
     howtoName: $('howto-name'), go: $('btn-go'),
@@ -946,12 +947,36 @@
     }, 1000);
   }
 
+  async function setupAuthChrome() {
+    if (!el.authUser || !el.logoutForm) return;
+    try {
+      const res = await fetch((CFG.apiBase || '') + '/api/me', { credentials: 'same-origin', cache: 'no-store' });
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return;
+      }
+      if (!res.ok) return;
+      const me = await res.json();
+      if (!me.auth_enabled) return;
+      if (!me.authenticated) {
+        window.location.href = '/login';
+        return;
+      }
+      el.authUser.hidden = false;
+      el.authUser.textContent = me.email || me.name || 'Signed in';
+      el.logoutForm.hidden = false;
+    } catch {
+      /* auth optional when the endpoint is down and the page already loaded */
+    }
+  }
+
   function init() {
     document.querySelectorAll('[data-tts]').forEach((n) => { n.textContent = CFG.ttsName; });
     document.querySelectorAll('[data-badge]').forEach((n) => { n.textContent = CFG.badgeThreshold; });
     document.querySelectorAll('[data-count]').forEach((n) => { n.textContent = CFG.gameLength; });
     document.querySelectorAll('[data-board-size]').forEach((n) => { n.textContent = CFG.leaderboardSize; });
     greet();
+    setupAuthChrome();
     setupGoogle();
     refreshStartBoard();
     // Keep the board fresh while the start screen waits for the next player (other laptops may be playing).
