@@ -2,14 +2,24 @@
 // Turns raw recordings into game-ready clips and writes public/clips/manifest.json.
 //
 // Usage:
-//   node tools/prepare-clips.mjs <input-folder> [--keep-length]
+//   node tools/prepare-clips.mjs <input-folder> [--keep-length] [--fresh]
 //
-// The input folder needs two sub-folders, one for each kind of voice:
+// One language (English): the input folder needs two sub-folders, one for each kind of voice:
 //   a folder with "human" in its name    real human recordings   (e.g. human/, "Human Audio/")
 //   a folder named tts/ or ai/, or with "(AI)" or "TTS" in its name   BharatGen TTS output
 //                                                                   (e.g. tts/, "TTS Audio (AI)/")
-// Any audio format ffmpeg reads works (wav, mp3, m4a, ogg, flac...). Always run it on the full set:
-// the clips already in public/clips are replaced. A clip whose recording hasn't changed keeps its id.
+// Many languages: the same two sub-folders, but each holds one folder per language, named after the language
+// (see public/languages.js), with "_Ref" / "_Gen" or similar after it:
+//   All_lang_human_audio/Hindi_Ref/*.wav     All_lang_tts_audio/Hindi_Gen/*.wav
+//   All_lang_human_audio/Ind_English_Ref/    All_lang_tts_audio/Ind_English_Gen/     (Indian English: language "en")
+// Clips are tagged with their language code (`lang` in manifest.json). A language folder with only one kind of
+// voice is fine: its clips play on their own.
+//
+// Any audio format ffmpeg reads works (wav, mp3, m4a, ogg, flac...). A clip whose recording hasn't changed keeps its id.
+// What happens to the clips already in public/clips:
+//   one language   the English clips are replaced by this set; other languages' clips stay.
+//   many languages the new clips are added to what is there (English included), so running it again with more
+//                  languages, or the same ones, never loses anything. Add --fresh to throw everything else away.
 //
 // Voices: when a TTS clip clones a person's voice (or reads their sentence), name the TTS file after
 // the human recording, either exactly the same (s07.wav) or with a prefix ending in "__"
@@ -32,17 +42,20 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { createRequire } from 'node:module';
 
 const run = promisify(execFile);
+const Languages = createRequire(import.meta.url)('../public/languages.js');
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'public', 'clips');
 const AUDIO = /\.(wav|mp3|m4a|aac|ogg|oga|opus|flac|webm|aiff?)$/i;
 
 const args = process.argv.slice(2);
 const keepLength = args.includes('--keep-length');
+const fresh = args.includes('--fresh');
 const input = args.find((a) => !a.startsWith('--'));
 if (!input || !fs.existsSync(input)) {
-  console.error('Usage: node tools/prepare-clips.mjs <input-folder> [--keep-length]   (with a human folder and a tts/ai folder inside)');
+  console.error('Usage: node tools/prepare-clips.mjs <input-folder> [--keep-length] [--fresh]   (with a human folder and a tts/ai folder inside)');
   process.exit(1);
 }
 
@@ -72,23 +85,48 @@ async function duration(file) {
   return Math.round(parseFloat(stdout) * 10) / 10;
 }
 
-function list(dir, source) {
-  return fs.readdirSync(path.join(input, dir.name)).sort()
-    .filter((name) => AUDIO.test(name) && !name.startsWith('.'))
-    .map((name) => ({ source, file: path.join(input, dir.name, name), base: path.parse(name).name.toLowerCase() }));
+// Audio files directly inside a folder.
+function audioIn(folder) {
+  return fs.readdirSync(folder).sort().filter((name) => AUDIO.test(name) && !name.startsWith('.'));
 }
-const humans = list(humanDirs[0], 'human');
-const tts = list(ttsDirs[0], 'tts');
-if (!humans.length || !tts.length) { console.error('No audio files found in one of the folders.'); process.exit(1); }
+const subdirs = (folder) => fs.readdirSync(folder, { withFileTypes: true })
+  .filter((d) => d.isDirectory() && !d.name.startsWith('.') && d.name !== '__MACOSX').map((d) => d.name);
 
-// Pair each TTS file with the human recording of the same sentence, if there is one.
-const humanBases = new Set(humans.map((h) => h.base));
-for (const h of humans) h.voiceKey = h.base;
+// Many languages when the human and tts folders hold language folders (Hindi_Ref, Tamil_Gen...) instead of audio.
+const humanRoot = path.join(input, humanDirs[0].name);
+const ttsRoot = path.join(input, ttsDirs[0].name);
+const languageFolders = (root) => subdirs(root).map((name) => ({ name, code: Languages.codeForFolder(name) }));
+const manyLanguages = languageFolders(humanRoot).some((f) => f.code) || languageFolders(ttsRoot).some((f) => f.code);
+
+function list(root, source) {
+  if (!manyLanguages) {
+    return audioIn(root).map((name) => ({ source, lang: 'en', file: path.join(root, name), base: path.parse(name).name.toLowerCase() }));
+  }
+  const out = [];
+  for (const f of languageFolders(root)) {
+    if (!f.code) { console.warn(`Skipping folder ${f.name}: not a language we know (see public/languages.js)`); continue; }
+    for (const name of audioIn(path.join(root, f.name))) {
+      out.push({ source, lang: f.code, file: path.join(root, f.name, name), base: path.parse(name).name.toLowerCase() });
+    }
+  }
+  return out;
+}
+const humans = list(humanRoot, 'human');
+const tts = list(ttsRoot, 'tts');
+if (!humans.length && !tts.length) { console.error('No audio files found in the folders.'); process.exit(1); }
+if (!manyLanguages && (!humans.length || !tts.length)) { console.error('No audio files found in one of the folders.'); process.exit(1); }
+
+// Pair each TTS file with the human recording of the same sentence (in the same language), if there is one.
+// A voice key is the human file's name; with many languages it starts with the language code, so Hindi's
+// 000123 and Tamil's 000123 are different voices.
+const keyOf = (lang, base) => (manyLanguages ? lang + ':' + base : base);
+const humanBases = new Set(humans.map((h) => keyOf(h.lang, h.base)));
+for (const h of humans) h.voiceKey = keyOf(h.lang, h.base);
 for (const t of tts) {
   const afterPrefix = t.base.includes('__') ? t.base.slice(t.base.indexOf('__') + 2) : null;
-  if (afterPrefix && humanBases.has(afterPrefix)) t.voiceKey = afterPrefix;
-  else if (humanBases.has(t.base)) t.voiceKey = t.base;
-  else t.voiceKey = 'tts:' + t.base;
+  if (afterPrefix && humanBases.has(keyOf(t.lang, afterPrefix))) t.voiceKey = keyOf(t.lang, afterPrefix);
+  else if (humanBases.has(keyOf(t.lang, t.base))) t.voiceKey = keyOf(t.lang, t.base);
+  else t.voiceKey = 'tts:' + keyOf(t.lang, t.base);
 }
 const jobs = [...humans, ...tts];
 const voiceId = (key) => 'v' + createHash('sha256').update(key).digest('hex').slice(0, 10);
@@ -152,6 +190,15 @@ async function encode(j, n, cut) {
   return { j, id, tmp, cut, seconds: await duration(tmp), secondsIn: j.secondsIn };
 }
 
+// Moves a file; copies it when the temp folder is on another drive (as in Docker, with the repo mounted in).
+function move(from, to) {
+  try { fs.renameSync(from, to); } catch (e) {
+    if (e.code !== 'EXDEV') throw e;
+    fs.copyFileSync(from, to);
+    fs.unlinkSync(from);
+  }
+}
+
 async function pool(items, fn, label) {
   const out = new Array(items.length);
   let next = 0;
@@ -176,17 +223,34 @@ const results = await pool(jobs, async (j, n) => {
   return encode(j, n, cut);
 }, 'encoded');
 
-// Replace the old clips.
-for (const f of fs.readdirSync(OUT)) {
-  if (f.endsWith('.mp3') || f === 'manifest.json') fs.unlinkSync(path.join(OUT, f));
-}
+// What stays from the clips already there (see the header): everything when adding languages, the
+// non-English clips after a one-language run, nothing with --fresh.
+const processed = new Set(jobs.map((j) => j.lang));
+let before = [];
+let beforeMap = {};
+try { before = JSON.parse(fs.readFileSync(path.join(OUT, 'manifest.json'), 'utf8')).clips || []; } catch { /* first run */ }
+try { beforeMap = JSON.parse(fs.readFileSync(path.join(ROOT, 'tools', 'clip-map.json'), 'utf8')); } catch { /* none yet */ }
+const kept = fresh ? [] : before.filter((c) => manyLanguages || !processed.has(Languages.langOf(c)));
+
 const clips = [];
 const originals = {};
+for (const c of kept) { clips.push(c); if (beforeMap[c.id]) originals[c.id] = beforeMap[c.id]; }
+const seen = new Set(clips.map((c) => c.id));
 for (const r of results) {
-  if (originals[r.id]) { console.warn(`Skipping ${path.basename(r.j.file)}: same audio as ${originals[r.id].original}`); continue; }
-  fs.renameSync(r.tmp, path.join(OUT, r.id + '.mp3'));
-  clips.push({ id: r.id, file: r.id + '.mp3', source: r.j.source, voice: voiceId(r.j.voiceKey), seconds: r.seconds });
-  originals[r.id] = { source: r.j.source, original: path.basename(r.j.file), voice: voiceId(r.j.voiceKey), seconds_in: r.secondsIn, seconds: r.seconds, cut_at: r.cut, cut_db: r.j.cutDb };
+  if (seen.has(r.id)) {
+    const was = originals[r.id] ? originals[r.id].original : 'a clip already there';
+    if (!kept.some((c) => c.id === r.id)) console.warn(`Skipping ${path.basename(r.j.file)}: same audio as ${was}`);
+    continue;
+  }
+  seen.add(r.id);
+  fs.mkdirSync(OUT, { recursive: true });
+  move(r.tmp, path.join(OUT, r.id + '.mp3'));
+  clips.push({ id: r.id, file: r.id + '.mp3', source: r.j.source, voice: voiceId(r.j.voiceKey), lang: r.j.lang, seconds: r.seconds });
+  originals[r.id] = { source: r.j.source, lang: r.j.lang, original: path.basename(r.j.file), voice: voiceId(r.j.voiceKey), seconds_in: r.secondsIn, seconds: r.seconds, cut_at: r.cut, cut_db: r.j.cutDb };
+}
+// Drop clip files nobody uses any more.
+for (const f of fs.readdirSync(OUT)) {
+  if (f.endsWith('.mp3') && !seen.has(f.slice(0, -4))) fs.unlinkSync(path.join(OUT, f));
 }
 fs.rmSync(tmpDir, { recursive: true, force: true });
 
@@ -208,6 +272,11 @@ function spread(s) {
 console.log(`\n${clips.length} clips: ${count('human')} human, ${count('tts')} TTS; ${voices.size} voices, ${twins} with both versions.`);
 console.log(`Human length: ${spread('human')}.  TTS length: ${spread('tts')}.`);
 console.log(`Manifest version ${version}.`);
-if (voices.size < 20) console.warn('Warning: with fewer than 20 voices, neighbouring games will share voices.');
+const perLang = {};
+for (const c of clips) { const l = Languages.langOf(c); (perLang[l] ||= { clips: 0, voices: new Set() }); perLang[l].clips += 1; perLang[l].voices.add(c.voice); }
+console.log('By language: ' + Object.entries(perLang).map(([l, v]) => `${l} ${v.clips} clips / ${v.voices.size} voices`).join(', ') + '.');
+const thin = Object.entries(perLang).filter(([, v]) => v.voices.size < 5).map(([l]) => l);
+if (thin.length) console.warn(`Note: ${thin.join(', ')} ha${thin.length > 1 ? 've' : 's'} fewer than 5 voices, so those games repeat voices often.`);
+if (!manyLanguages && voices.size < 20) console.warn('Warning: with fewer than 20 voices, neighbouring games will share voices.');
 const odd = clips.filter((c) => c.seconds < 1.5 || c.seconds > 12);
 if (odd.length) console.warn(`Note: ${odd.length} clip(s) are under 1.5 s or over 12 s; 3–8 s works best.`);

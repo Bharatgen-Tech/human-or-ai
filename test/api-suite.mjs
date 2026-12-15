@@ -163,6 +163,26 @@ export function apiSuite(getBase) {
     }
   });
 
+  test('deal by language: each language has its own count, and nothing is handed out twice', async () => {
+    const deal = (body) => post('/api/deal', body);
+    const results = await Promise.all(Array.from({ length: 6 }, () => deal({ version: 'ml1', takes: { en: 4, hi: 3, ta: 3 } }).then((r) => r.json())));
+    for (const lang of ['en', 'hi', 'ta']) {
+      const per = lang === 'en' ? 4 : 3;
+      const starts = results.map((r) => r.starts[lang]).sort((a, b) => a - b);
+      assert.deepEqual(starts, [0, 1, 2, 3, 4, 5].map((i) => i * per), lang + ': games starting together get different places');
+    }
+    assert.equal(new Set(results.map((r) => r.seed)).size, 1, 'one seed for everyone');
+    assert.deepEqual(results[0].takes, { en: 4, hi: 3, ta: 3 });
+    const next = await (await deal({ version: 'ml1', takes: { hi: 2, bn: 5 } })).json();
+    assert.deepEqual(next.starts, { hi: 18, bn: 0 }, 'a language that has not been dealt yet starts at 0');
+    assert.equal((await (await deal({ version: 'ml2', takes: { hi: 2 } })).json()).starts.hi, 0, 'a new clip set starts its own count');
+    assert.equal((await (await deal({ version: 'ml1', count: 10 })).json()).start, 0, 'the one-deck count is separate');
+    const bad = [{ version: 'ml1', takes: {} }, { version: 'ml1', takes: [] }, { version: 'ml1', takes: { EN: 3 } }, { version: 'ml1', takes: { en: 0 } },
+      { version: 'ml1', takes: { en: 51 } }, { version: 'ml1', takes: { en: 1.5 } }, { version: 'ml1', takes: { english: 3 } }, { version: 'ml1', takes: 'en' },
+      { version: 'ml1', takes: Object.fromEntries(Array.from({ length: 31 }, (_, i) => ['a' + String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 + Math.floor(i / 26)), 1])) }];
+    for (const b of bad) assert.equal((await deal(b)).status, 400, JSON.stringify(b).slice(0, 80));
+  });
+
   test('admin: release lets a name play again; reset erases everything and changes the epoch', async () => {
     assert.equal((await post('/api/admin', { action: 'reset', confirm: 'RESET' })).status, 401);
     assert.equal((await post('/api/admin', { action: 'reset', confirm: 'RESET' }, { Authorization: 'Bearer nope' })).status, 401);

@@ -24,11 +24,12 @@ Open http://localhost:8080.
 ### How a game works
 
 1. **Name + leaderboard.** *What should we call you?* The player types their first name. **Each name can play once**: the same name in any capitals or spacing ("Priya", "priya ", "PRIYA") is refused with "Priya has already played" and the game doesn't start. Two different people called Priya can add an initial ("Priya K"). Names in Indian scripts work. Or the player taps **Continue with Google** (once it's set up, see below), and their first name goes on the board (with an initial if the name is taken); each Google account plays once. The top 10 is shown alongside: highest score first, faster time breaks a tie. Times show hundredths (`0:41.23`).
-2. **How to play.** Four short rules, then **Start the game**. While the player reads, the game gets their 10 clips and loads them.
-3. **10 clips.** 10 different voices, each played as its human or its AI version (3 to 7 of each per game, about half and half), in a random order. See *Which clips a game gets* below. The Human/AI buttons work **from the start of each clip**, even while it plays. Keys: **H** human, **A** AI, **R** replay. *Quit game* asks first ("Leaving so soon?"); quitting saves no score and **frees the name**, so the player can come back and play again later.
+2. **Languages.** Right after the name, the player picks the languages they want to hear: **English is always in**, and they add **one or more** of the 22 languages of India's Eighth Schedule (Assamese to Urdu; *Pick all* takes the lot). *Back* frees the name again. If the clips are in one language only, this screen is skipped.
+3. **How to play.** Four short rules, then **Start the game**. While the player reads, the game gets their 10 clips (from the chosen languages) and loads them.
+4. **10 clips.** 10 different voices from the chosen languages, each played as its human or its AI version, each played as its human or its AI version (3 to 7 of each per game, about half and half), in a random order. The languages share the 10 as evenly as they can (English plus 2 more: 4, 3 and 3, the extra one going to a random language), and with more than 10 languages picked, English plus a random few play. See *Which clips a game gets* below. The Human/AI buttons work **from the start of each clip**, even while it plays. Keys: **H** human, **A** AI, **R** replay. *Quit game* asks first ("Leaving so soon?"); quitting saves no score and **frees the name**, so the player can come back and play again later.
    **The clock** starts when the first clip appears and runs without pausing until the last answer, so listening, replays and thinking all count. The player's time is that total.
-4. **Score.** A dark score card made for photos (score, time, a cheeky one-line verdict, the badge at 8/10+), and every answer (Human or AI (Sooktam), 😄 right or 😢 wrong) with a ▶ to hear it again. On the booth laptop: take a photo, then **End game**. **On a phone** there is no next player, so instead: "Screenshot this", and **Share my score** (the phone's share sheet; WhatsApp where there isn't one).
-5. **High score** (booth laptop). "New high score! 👑" when this player is top, otherwise "The score to beat", with the leader's name, score and time, and where this player ranks. **Challenge the high score** takes the next player back to step 1.
+5. **Score.** A dark score card made for photos (score, time, a cheeky one-line verdict, the badge at 8/10+), and every answer (Human or AI (Sooktam), 😄 right or 😢 wrong) with a ▶ to hear it again. On the booth laptop: take a photo, then **End game**. **On a phone** there is no next player, so instead: "Screenshot this", and **Share my score** (the phone's share sheet; WhatsApp where there isn't one).
+6. **High score** (booth laptop). "New high score! 👑" when this player is top, otherwise "The score to beat", with the leader's name, score and time, and where this player ranks. **Challenge the high score** takes the next player back to step 1.
 
 Settings (clips per game, badge score, leaderboard size, API address) are in `public/config.js`.
 
@@ -36,11 +37,12 @@ Everything is kept on the laptop first and sent to the server when it can be, re
 
 ### Which clips a game gets
 
-There are **100 voices**. Each is a real person's recording plus Sooktam's clone of that voice (`T023__<name>.wav` is the clone of `<name>.wav`), so 200 clips. A clip's label never changes: a human recording is always *Human*, a Sooktam clip always *AI*.
+**English has 100 voices** and each other language has its own set. Each voice is a real person's recording plus Sooktam's clone of that voice (`T023__<name>.wav` is the clone of `<name>.wav`), so 200 clips. A clip's label never changes: a human recording is always *Human*, a Sooktam clip always *AI*.
 
 - **One voice per game at most.** A game never has both versions of a voice.
 - **Neighbouring games never share a voice**, in either version. Voices come from one shuffled deck shared by every laptop. The server hands out the next 10 places in it to each new game (`POST /api/deal`), so even two games started in the same second get different voices. When the deck runs out it is reshuffled, and the first half of the new order avoids the voices dealt last. A voice comes back after at least 5 games, typically about 10.
-- **Fresh and random every game:** which 10 voices, human or AI for each, and the order.
+- **Fresh and random every game:** which languages (when more are picked than fit), which voices, human or AI for each, and the order.
+- **One deck per language.** Each language has its own shuffled deck, and `POST /api/deal` hands out the next places in each language's deck (`{ version, takes: { en: 4, hi: 3, ta: 3 } }`), so the rule above holds inside every language. A clip's language is its `lang` in `manifest.json`; a clip without one is English.
 - If a laptop can't reach the server, it deals from its own deck, so games on that laptop still never repeat a voice soon. Only then can two laptops get the same voice.
 
 `public/deck.js` has the logic, and `test/deck.test.mjs` checks every rule above.
@@ -51,7 +53,16 @@ The 200 clips in `public/clips/` (100 human, 100 Sooktam) came from the *Human A
 
 **Lengths are matched.** The human recordings were 4.7–16.7 s long and the Sooktam clips 1.4–4.6 s, so length alone would have given every answer away. Each human recording is cut at the quietest moment (a pause between words) near the length of its Sooktam clone, with a short fade. Now both run about 1.5–5 s: human median 3.1 s, Sooktam 2.8 s (each clip keeps a quarter second of natural room at each end). **For longer clips, longer Sooktam lines are needed**: the human recordings are long enough already, and are cut to match whatever the Sooktam lines are. Run with `--keep-length` to keep whole recordings instead.
 
-**To add or replace clips** (keep it to one complete set: the folder you give replaces what's there):
+**To add the other languages** (the layout the recordings come in):
+
+```
+All_lang_human_audio/Hindi_Ref/000123.wav        All_lang_tts_audio/Hindi_Gen/xx_001__000123.wav
+All_lang_human_audio/Ind_English_Ref/...         All_lang_tts_audio/Ind_English_Gen/...
+```
+
+Run `npm run clips -- path/to/folder` on the folder holding those two. Each language folder is matched to a language by its name (`public/languages.js` has the list; `Ind_English` is English), and each AI clip is paired with the human recording named after `__`, as for English. The new clips are **added** to what is there, English included; add `--fresh` to start from nothing. Every clip is tagged with its language in the manifest, and the game's start screen only offers languages that have clips.
+
+**To add or replace English clips** (keep it to one complete set: the folder you give replaces the English clips, other languages stay):
 
 1. Put the recordings in two folders inside one folder, one with *human* in its name and one named `ai`/`tts` or with *(AI)* or *TTS* in its name. The bundles' own folders, *Human Audio* and *TTS Audio (AI)*, work as they are. Any format ffmpeg reads is fine.
 2. Name each AI clone after the person's recording, as now (`T023__name.wav` for `name.wav`), so the two count as one voice. A clip with no partner is a voice of its own.
@@ -67,7 +78,7 @@ A new clip set gets a new version, and the deck starts afresh for it. Unchanged 
 | `POST /api/release` | Frees the name of a player who quit (only their own game, only without a score) |
 | `POST /api/answers` | Saves answers |
 | `POST /api/scores` | Saves a player's final score and time |
-| `POST /api/deal` | The next places in the shared deck of voices, for a new game |
+| `POST /api/deal` | The next places in the shared deck of voices (one deck per language), for a new game |
 | `GET /api/leaderboard` | Top scores: names, scores and times only |
 | `GET /api/scoreboard` | Totals per source (how often each was judged human) |
 | `GET /api/results.csv?token=…` | Every answer as CSV (needs `ADMIN_TOKEN`) |
@@ -145,7 +156,8 @@ ADMIN_TOKEN=choose-a-secret REDIS_URL=redis://127.0.0.1:6379 PORT=8080 npm start
 
 ### Before the event
 
-- [x] Real clips in (200: 100 voices, each human and Sooktam)
+- [x] Real clips in (English: 100 voices, each human and Sooktam)
+- [ ] Clips for the 22 languages in (see *To add the other languages*), then a listen-through of each language
 - [ ] Internal round with ~20 colleagues: check the clips aren't too easy or too hard
 - [ ] **Reset** the data after your test games (see *Data* above), so test names don't block real visitors
 - [ ] Booth laptop: open the live link in full screen (F11), volume up, headphones plugged in; the game fits any laptop window from 1280×600
@@ -163,7 +175,7 @@ npm run test:e2e    # plays full games in a laptop-sized browser: answering mid-
 ### Files
 
 ```
-public/            the game (index.html, app.js, deck.js, styles.css, config.js, clips/, brand/)
+public/            the game (index.html, app.js, deck.js, languages.js, styles.css, config.js, clips/, brand/)
 api/               Vercel functions (thin wrappers around lib/api.js)
 lib/               the API logic, validation, and the stores: Upstash, Redis (TCP), file
 server/server.js   standalone Node server for AWS or any other host (see DEPLOY-AWS.md)

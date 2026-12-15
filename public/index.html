@@ -69,7 +69,21 @@
     </aside>
   </section>
 
-  <!-- 2. How to play -->
+  <!-- 2. Language choice: English is always in; the player adds one or more others -->
+  <section id="screen-lang" class="screen lang" aria-labelledby="lang-title">
+    <p class="eyebrow">Your languages</p>
+    <h2 id="lang-title" class="h-big">Hi <span id="lang-name"></span>, which languages do you speak?</h2>
+    <p class="lang-lede">English is always in. Add one or more, and your voices will come from those.</p>
+    <div id="lang-grid" class="lang-grid" role="group" aria-label="Languages"></div>
+    <p id="lang-count" class="lang-count" aria-live="polite"></p>
+    <div class="lang-actions">
+      <button id="btn-lang-back" class="btn ghost" type="button">Back</button>
+      <button id="btn-lang-all" class="btn ghost" type="button">Pick all</button>
+      <button id="btn-lang-go" class="btn big" type="button" disabled>Pick at least one</button>
+    </div>
+  </section>
+
+  <!-- 3. How to play -->
   <section id="screen-howto" class="screen howto" aria-labelledby="howto-title">
     <p class="eyebrow">How to play</p>
     <h2 id="howto-title" class="h-big">Hi <span id="howto-name"></span>, here’s the deal</h2>
@@ -83,7 +97,7 @@
     <button id="btn-go" class="btn big" disabled>Getting your voices…</button>
   </section>
 
-  <!-- 3. Question -->
+  <!-- 4. Question -->
   <section id="screen-question" class="screen question" aria-labelledby="q-title">
     <div class="q-head">
       <h2 id="q-title" class="eyebrow" aria-live="polite">Clip <span id="q-num">1</span> of <span id="q-total">10</span></h2>
@@ -179,6 +193,7 @@
 
 <canvas id="confetti" aria-hidden="true"></canvas>
 <script src="config.js"></script>
+<script src="languages.js"></script>
 <script src="deck.js"></script>
 <script src="app.js"></script>
 </body>

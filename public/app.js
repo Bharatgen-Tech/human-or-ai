@@ -1,5 +1,5 @@
 /* Human or AI? Booth game for a laptop. Plain JS, no build step.
-   Flow: name + leaderboard -> how to play -> 10 clips (timed) -> score and answers -> high score -> next player.
+   Flow: name + leaderboard -> choose languages -> how to play -> 10 clips (timed) -> score and answers -> high score -> next player.
    Clips come from a deck shared by every laptop (deck.js), so neighbouring games never get the same voice.
    The clock starts when the first clip appears and stops at the last answer. */
 (function () {
@@ -22,7 +22,7 @@
     names: 'hoa_names',          // names already used on this laptop
     scores: 'hoa_scores',        // scores from this laptop, for the leaderboard while offline
     epoch: 'hoa_epoch',          // changes when the leaderboard is reset on the server
-    deck: 'hoa_deck',            // this laptop's own deck, used only when the server can't be reached
+    deck: 'hoa_deck',            // this laptop's own deck, used only when the server can't be reached (positions per language)
   };
 
   const $ = (id) => document.getElementById(id);
@@ -31,6 +31,8 @@
     form: $('name-form'), name: $('name-input'), start: $('btn-start'), nameErr: $('name-error'),
     board: $('board'), boardEmpty: $('board-empty'), boardCount: $('board-count'),
     howtoName: $('howto-name'), go: $('btn-go'),
+    langName: $('lang-name'), langGrid: $('lang-grid'), langCount: $('lang-count'), langGo: $('btn-lang-go'),
+    langAll: $('btn-lang-all'), langBack: $('btn-lang-back'),
     qNum: $('q-num'), qTotal: $('q-total'), steps: $('steps'), clock: $('clock'),
     play: $('btn-play'), wave: $('wave'), qHint: $('q-hint'),
     human: $('btn-human'), ai: $('btn-ai'), quit: $('btn-quit'),
@@ -271,36 +273,46 @@
 
   let manifest = { version: 'v0', clips: [] };
   const blobUrls = new Map(); // clip id -> object URL once preloaded
-  const gameSize = () => Math.min(CFG.gameLength, HoaDeck.voiceCount(manifest.clips));
+  // How many clips a game has: gameLength, or fewer if the chosen languages don't have that many voices.
+  const gameSize = (langs) => Math.min(CFG.gameLength,
+    HoaDeck.voiceCount(langs ? manifest.clips.filter((c) => langs.includes(HoaDeck.langOf(c))) : manifest.clips));
 
-  // The clips for one game. The server hands out the next places in the shared deck, so games
-  // started on different laptops at the same moment still get different voices. If the server can't
-  // be reached, this laptop deals from its own deck (games on this laptop still never repeat soon).
-  async function dealClips() {
-    const count = gameSize();
+  // The clips for one game, from the languages the player chose (English always among them). Each language has its own
+  // deck of voices: allocate() says how many voices each language gives this game, and the server hands out the next places
+  // in each language's deck, so games started on different laptops at the same moment still get different voices.
+  // If the server can't be reached, this laptop deals from its own decks (games on this laptop still never repeat soon).
+  async function dealClips(langs) {
+    const count = gameSize(langs);
+    const takes = HoaDeck.allocate(HoaDeck.capacityByLanguage(manifest.clips, langs), count, Math.random, 'en');
     if (API) {
       try {
-        const res = await request('/deal', { method: 'POST', body: { version: manifest.version, count }, timeout: 4000 });
+        const res = await request('/deal', { method: 'POST', body: { version: manifest.version, takes }, timeout: 4000 });
         if (res.ok) {
           const d = await res.json();
-          if (d.seed && Number.isInteger(d.start)) {
-            return { clips: HoaDeck.deal(manifest.clips, d.seed, d.start, count), deck: 'shared' };
+          if (d.seed && d.starts && Object.keys(takes).every((c) => Number.isInteger(d.starts[c]))) {
+            return { clips: HoaDeck.dealLanguages(manifest.clips, d.seed, d.starts, takes), deck: 'shared' };
           }
         }
       } catch (e) { /* offline: use this laptop's deck */ }
     }
     const local = store(LS.deck) || {};
     if (!local.seed) local.seed = uid();
-    const pos = (local.pos && local.pos[manifest.version]) || 0;
-    local.pos = { [manifest.version]: pos + count };
+    const pos = Object.assign({}, local.pos);
+    const starts = {};
+    for (const c of Object.keys(takes)) {
+      const key = manifest.version + ':' + c;
+      starts[c] = pos[key] || 0;
+      pos[key] = starts[c] + takes[c];
+    }
+    local.pos = pos;
     store(LS.deck, local);
-    return { clips: HoaDeck.deal(manifest.clips, 'local-' + local.seed, pos, count), deck: 'local' };
+    return { clips: HoaDeck.dealLanguages(manifest.clips, 'local-' + local.seed, starts, takes), deck: 'local' };
   }
 
   // Fills the browser's cache with every clip, two at a time, so later games start at once
   // and still work if the network drops.
   function warmCache(clips) {
-    const list = HoaDeck.shuffle(clips, Math.random);
+    const list = HoaDeck.shuffle(clips, Math.random).slice(0, 400); // 22 languages is a lot to cache: the first 400 will do
     const next = () => {
       const c = list.pop();
       if (!c) return;
@@ -355,7 +367,7 @@
   function newGame(n) {
     return {
       id: uid(), playerId: uid(), name: n.name, key: n.key, clips: [], deck: null,
-      answers: [], index: 0, q: null, started: false, startedAt: null, ms: null, saved: false,
+      answers: [], index: 0, q: null, started: false, startedAt: null, ms: null, saved: false, langs: null, picked: null,
     };
   }
 
@@ -384,21 +396,100 @@
     else el.start.innerHTML = 'Let’s play <span aria-hidden="true">→</span>';
   }
 
-  // The name is ours: show the rules, and deal this game's clips and load them while the player reads.
+  // The languages the manifest has clips for, in the usual order (English first).
+  function availableLanguages() {
+    const have = new Set(manifest.clips.map(HoaDeck.langOf));
+    const known = HoaLanguages.LIST.filter((l) => have.has(l.code));
+    const unknown = [...have].filter((c) => !HoaLanguages.isCode(c)).sort().map(HoaLanguages.info);
+    return known.concat(unknown);
+  }
+
+  // The name is ours: let the player choose languages (English is always in), then show the rules.
+  // With clips in one language only, there is nothing to choose and the rules come straight away.
   function begin(g) {
     game = g;
+    el.langName.textContent = g.name;
     el.howtoName.textContent = g.name;
     el.whoName.textContent = g.name;
+    const langs = availableLanguages();
+    if (langs.length <= 1) return startDeal(g, langs.map((l) => l.code));
+    g.picked = new Set();
+    renderLanguages(langs);
+    show('lang');
+  }
+
+  function renderLanguages(langs) {
+    el.langGrid.innerHTML = '';
+    for (const l of langs) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'lang-chip';
+      b.dataset.lang = l.code;
+      const always = l.code === 'en';
+      b.setAttribute('aria-pressed', always ? 'true' : 'false');
+      if (always) b.setAttribute('aria-disabled', 'true');
+      const native = document.createElement('span');
+      native.className = 'l-native';
+      native.lang = l.code;
+      native.textContent = l.native;
+      const name = document.createElement('span');
+      name.className = 'l-name';
+      name.textContent = l.name;
+      b.append(native, name);
+      b.addEventListener('click', () => toggleLanguage(l.code));
+      el.langGrid.appendChild(b);
+    }
+    paintLanguages();
+  }
+
+  function toggleLanguage(code) {
+    if (!game || !game.picked || code === 'en') return;
+    if (game.picked.has(code)) game.picked.delete(code); else game.picked.add(code);
+    paintLanguages();
+  }
+
+  function paintLanguages() {
+    const picked = game.picked;
+    const others = [...el.langGrid.children].filter((b) => b.dataset.lang !== 'en');
+    others.forEach((b) => b.setAttribute('aria-pressed', picked.has(b.dataset.lang) ? 'true' : 'false'));
+    const n = picked.size;
+    el.langGo.disabled = n === 0;
+    el.langGo.innerHTML = n ? 'Next <span aria-hidden="true">→</span>' : 'Pick at least one';
+    el.langAll.textContent = n === others.length ? 'Clear' : 'Pick all';
+    el.langCount.textContent = n
+      ? `English + ${n} more: ${n + 1} language${n ? 's' : ''} in the mix.`
+      : 'Tap the languages you’d like to hear.';
+  }
+
+  function pickAllLanguages() {
+    if (!game || !game.picked) return;
+    const others = [...el.langGrid.children].map((b) => b.dataset.lang).filter((c) => c !== 'en');
+    if (game.picked.size === others.length) game.picked.clear(); else others.forEach((c) => game.picked.add(c));
+    paintLanguages();
+  }
+
+  function confirmLanguages() {
+    if (!game || !game.picked || !game.picked.size) return;
+    const g = game;
+    const chosen = HoaLanguages.LIST.map((l) => l.code).filter((c) => c === 'en' || g.picked.has(c));
+    for (const c of g.picked) if (!chosen.includes(c)) chosen.push(c);
+    startDeal(g, chosen);
+  }
+
+  // Deal this game's clips from the chosen languages and load them while the player reads the rules.
+  function startDeal(g, langs) {
+    g.langs = langs;
     el.go.disabled = true;
     el.go.textContent = 'Getting your voices…';
     show('howto');
-    dealClips()
+    dealClips(langs)
       .then((d) => {
         if (game !== g) return null;
         g.clips = d.clips;
         g.deck = d.deck;
         el.qTotal.textContent = g.clips.length;
         el.steps.innerHTML = g.clips.map(() => '<li></li>').join('');
+        setTimeout(() => { if (game === g) warmCache(manifest.clips.filter((c) => langs.includes(HoaDeck.langOf(c)))); }, 3000);
         return Promise.race([preload(g.clips), sleep(6000)]);
       })
       .then(() => {
@@ -587,6 +678,7 @@
       answered_at: new Date().toISOString(),
       ref,
       device,
+      lang: HoaDeck.langOf(q.clip),
     });
 
     game.index += 1;
@@ -675,7 +767,7 @@
     const rec = {
       name: game.name, name_key: game.key, player_id: game.playerId, game_id: game.id,
       score: game.score, total: game.answers.length, ms: game.ms,
-      finished_at: new Date().toISOString(), ref, device,
+      finished_at: new Date().toISOString(), ref, device, languages: game.langs || ['en'],
     };
     const list = localScores();
     list.push(rec);
@@ -701,7 +793,8 @@
       });
       const tag = document.createElement('span');
       tag.className = 'tag ' + (isAi ? 'ai' : 'human');
-      tag.textContent = `${i + 1}. ${isAi ? 'AI (' + CFG.ttsName + ')' : 'Human'}`;
+      const l = HoaLanguages.info(HoaDeck.langOf(a.clip));
+      tag.textContent = `${i + 1}. ${isAi ? 'AI (' + CFG.ttsName + ')' : 'Human'}${game.langs && game.langs.length > 1 ? ' · ' + l.name : ''}`;
       const mark = document.createElement('span');
       mark.className = 'mark';
       mark.textContent = a.correct ? '😄' : '😢';
@@ -819,6 +912,9 @@
   el.human.addEventListener('click', () => answer('human'));
   el.ai.addEventListener('click', () => answer('ai'));
   el.quit.addEventListener('click', quit);
+  el.langGo.addEventListener('click', confirmLanguages);
+  el.langAll.addEventListener('click', pickAllLanguages);
+  el.langBack.addEventListener('click', quitNow); // the name is freed, as when quitting a game
   el.end.addEventListener('click', endGame);
   el.share.addEventListener('click', shareScore);
   el.challenge.addEventListener('click', goToStart);
@@ -869,7 +965,6 @@
         manifest = { version: String(m.version || 'v0').replace(/[^\w-]/g, '').slice(0, 40) || 'v0', clips };
         if (m.placeholder) el.banner.hidden = false;
         document.querySelectorAll('[data-count]').forEach((x) => { x.textContent = gameSize(); });
-        setTimeout(() => warmCache(clips), 3000);
       })
       .then(() => {
         el.name.disabled = false;

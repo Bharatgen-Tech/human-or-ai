@@ -6,7 +6,7 @@ README.md explains the game and its data; DEPLOY-AWS.md explains hosting it on A
 
 ## Layout
 
-- `public/`: the game, plain HTML/CSS/JS with no build step. `app.js` is the game flow, `deck.js` decides which clips each game gets, `config.js` holds settings, and `clips/` has 200 MP3s plus `manifest.json`.
+- `public/`: the game, plain HTML/CSS/JS with no build step. `app.js` is the game flow (name, then language choice, then the clips), `deck.js` decides which clips each game gets (one deck per language), `languages.js` lists English and the 22 languages, `config.js` holds settings, and `clips/` has the MP3s plus `manifest.json` (each clip has a `lang`; none means English).
 - `lib/`: server logic shared by every host.
   - `api.js`: every endpoint, written over a small store interface.
   - `core.js`: validation, CSV, the leaderboard.
@@ -14,7 +14,7 @@ README.md explains the game and its data; DEPLOY-AWS.md explains hosting it on A
 - `server/server.js`: standalone Node server (no npm packages). Serves `public/` and `/api`. This is what runs on AWS.
 - `api/`: the same endpoints as Vercel functions, for the Vercel deployment.
 - `tools/`:
-  - `prepare-clips.mjs`: turns recordings into game clips; needs ffmpeg.
+  - `prepare-clips.mjs`: turns recordings into game clips, one language or many (`All_lang_*` folders); needs ffmpeg.
   - `migrate-data.mjs`: copies data between stores.
   - `scoreboard.mjs`: stats from results.csv.
 - `test/`: API tests on every store, deck rules, and an end-to-end browser test (Playwright).
@@ -37,6 +37,7 @@ Run `npm test` and `npm run test:e2e` before every commit that touches `public/`
   - `cleanName` (in `public/app.js` and `lib/core.js`);
   - `formatTime` (m:ss.cc, in both files).
 - Every screen must fit a 1280×600 laptop window without scrolling, and the clip screen must fit phones down to the iPhone SE. The e2e test checks both.
+- Languages: English is always in a game; the player adds one or more. Clips carry `lang`; the language screen lists only languages that have clips. `POST /api/deal` takes `{ version, takes }` for per-language decks.
 - A clip's label never changes: human recordings are `source: "human"`, Sooktam clips are `source: "tts"`. Don't put both versions of one `voice` in a game (see `deck.js`).
 - Production data: never run the admin `reset`, delete keys, or overwrite stores without the user's explicit go-ahead. `migrate-data.mjs` only adds missing data.
 - Secrets (`ADMIN_TOKEN`, `REDIS_URL` with its password, Upstash tokens) live only in environment variables or the secrets store. Never commit them or print them.

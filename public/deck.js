@@ -10,6 +10,9 @@
      and 10 per game, games within 4 of each other never share a voice in any form.
    - For each voice dealt, the game plays either the human or the AI version, chosen at random
      (about half and half per game), and the 10 are played in a random order.
+   - Languages: a game can span several languages (a clip's `lang`; clips with none are English). Each language has its
+     own deck, so allocate() decides how many voices each language gives a game (as even as it can be, the leftovers
+     going to random languages) and dealLanguages() takes those voices from each language's deck.
    A clip's source never changes here: the human recording is always "human", the TTS always "tts". */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -89,22 +92,10 @@
     return Math.max(0, Math.min(count, k));
   }
 
-  // The clips for one game: the voices at deck positions start .. start+count-1,
-  // each as its human or AI version, in a random order. rand defaults to Math.random.
-  function deal(clips, seed, start, count, rand) {
-    rand = rand || Math.random;
-    const deck = deckFor(clips, String(seed));
-    count = Math.min(count, deck.size);
-    const byVoice = new Map();
-    for (const c of clips) {
-      const v = voiceOf(c);
-      if (!byVoice.has(v)) byVoice.set(v, {});
-      byVoice.get(v)[c.source] = c;
-    }
-    const voices = [];
-    for (let i = 0; i < count; i++) voices.push(byVoice.get(deck.at(start + i)));
-
-    // Voices with only one version play that one; the rest are split to reach the target mix.
+  // Each voice as its human or AI version, about half and half (see humanTarget), in a random order.
+  // `voices` are { human?, tts? } objects. Voices with only one version play that one.
+  function pickVersions(voices, rand) {
+    const count = voices.length;
     const both = shuffle(voices.filter((v) => v.human && v.tts), rand);
     const onlyHuman = voices.filter((v) => v.human && !v.tts).length;
     let humans = Math.max(0, Math.min(both.length, humanTarget(count, rand) - onlyHuman));
@@ -116,5 +107,91 @@
     return shuffle(picked, rand);
   }
 
-  return { deal, makeDeck, voiceCount, voiceOf, seeded, shuffle };
+  // voice id -> { human, tts }
+  function groupByVoice(clips) {
+    const byVoice = new Map();
+    for (const c of clips) {
+      const v = voiceOf(c);
+      if (!byVoice.has(v)) byVoice.set(v, {});
+      byVoice.get(v)[c.source] = c;
+    }
+    return byVoice;
+  }
+
+  // The clips for one game: the voices at deck positions start .. start+count-1,
+  // each as its human or AI version, in a random order. rand defaults to Math.random.
+  function deal(clips, seed, start, count, rand) {
+    rand = rand || Math.random;
+    const deck = deckFor(clips, String(seed));
+    count = Math.min(count, deck.size);
+    const byVoice = groupByVoice(clips);
+    const voices = [];
+    for (let i = 0; i < count; i++) voices.push(byVoice.get(deck.at(start + i)));
+    return pickVersions(voices, rand);
+  }
+
+  // A clip's language; clips with none are English.
+  function langOf(clip) { return (clip && clip.lang) || 'en'; }
+
+  // How many voices each language gives a game of `count` clips. `capacity` is { code: voices that language has }.
+  // `must` (default 'en') is always included when it has a voice and is picked. Returns { code: n }, only n > 0.
+  //   - Every picked language gets at least one voice while there are clips to go round; with more languages
+  //     than clips, English plus a random few play.
+  //   - The rest is shared as evenly as possible, leftovers going to random languages, never past a language's capacity.
+  function allocate(capacity, count, rand, must) {
+    rand = rand || Math.random;
+    must = must === undefined ? 'en' : must;
+    const codes = Object.keys(capacity).filter((c) => capacity[c] > 0);
+    const total = codes.reduce((n, c) => n + capacity[c], 0);
+    count = Math.min(count, total);
+    let order = shuffle(codes, rand);
+    if (must && order.includes(must)) order = [must].concat(order.filter((c) => c !== must));
+    order = order.slice(0, count); // more languages than clips: English first, then a random few
+    const take = {};
+    for (const c of order) take[c] = 0;
+    let left = count;
+    // Deal one voice at a time round and round, in a random order each lap, so leftovers land on random languages.
+    while (left > 0) {
+      const open = order.filter((c) => take[c] < capacity[c]);
+      if (!open.length) break;
+      for (const c of shuffle(open, rand)) {
+        if (left <= 0) break;
+        take[c] += 1;
+        left -= 1;
+      }
+    }
+    return take;
+  }
+
+  // The clips for a game that spans languages: for each language in `takes` ({ code: n }), the voices at that language's
+  // deck positions starts[code] .. +n-1 (each language has its own deck, seeded from `seed`), then each voice as its human
+  // or AI version, all mixed together in a random order.
+  function dealLanguages(clips, seed, starts, takes, rand) {
+    rand = rand || Math.random;
+    const voices = [];
+    for (const code of Object.keys(takes)) {
+      const own = clips.filter((c) => langOf(c) === code);
+      if (!own.length) continue;
+      const deck = deckFor(own, String(seed) + ':' + code);
+      const byVoice = groupByVoice(own);
+      const n = Math.min(takes[code], deck.size);
+      for (let i = 0; i < n; i++) voices.push(byVoice.get(deck.at((starts[code] || 0) + i)));
+    }
+    return pickVersions(voices, rand);
+  }
+
+  // { code: voices } for the clips (only the languages in `only`, if given).
+  function capacityByLanguage(clips, only) {
+    const sets = {};
+    for (const c of clips) {
+      const l = langOf(c);
+      if (only && !only.includes(l)) continue;
+      (sets[l] ||= new Set()).add(voiceOf(c));
+    }
+    const out = {};
+    for (const l of Object.keys(sets)) out[l] = sets[l].size;
+    return out;
+  }
+
+  return { deal, dealLanguages, allocate, capacityByLanguage, langOf, makeDeck, voiceCount, voiceOf, seeded, shuffle };
 });

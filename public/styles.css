@@ -206,7 +206,33 @@ button, .btn, input { touch-action: manipulation; }
 .board-empty { color: var(--muted); text-align: center; padding: 28px 0 18px; margin: 0; }
 .board-note { font-size: .82rem; color: var(--muted); margin: 12px 0 0; }
 
-/* ---------- 2. how to play ---------- */
+/* ---------- 2. language choice ---------- */
+.lang { flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.lang .h-big { font-size: clamp(1.6rem, .6rem + 3.2vh, 2.6rem); margin: 8px 0 6px; }
+.lang-lede { color: var(--muted); margin: 0 0 clamp(10px, 2.2vh, 20px); }
+.lang-grid {
+  width: 100%; max-width: 1040px; display: grid; gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
+}
+.lang-chip {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  min-height: 52px; padding: 6px 8px; border-radius: var(--radius-sm); cursor: pointer;
+  background: var(--white); border: 2px solid var(--line); color: var(--ink); font-family: var(--body);
+  transition: border-color .12s, background-color .12s, transform .08s;
+}
+.lang-chip:hover:not([aria-disabled="true"]) { border-color: var(--neel); }
+.lang-chip:active:not([aria-disabled="true"]) { transform: scale(.97); }
+.lang-chip:focus-visible { outline: 3px solid var(--kesar); outline-offset: 2px; }
+.lang-chip .l-native { font-size: 1.05rem; font-weight: 600; line-height: 1.25; }
+.lang-chip .l-name { font-size: .76rem; color: var(--muted); line-height: 1.2; }
+.lang-chip[aria-pressed="true"] { background: var(--sky); border-color: var(--neel); }
+.lang-chip[aria-pressed="true"] .l-name { color: var(--neel-deep); }
+.lang-chip[aria-disabled="true"] { cursor: default; }
+.lang-chip[aria-disabled="true"] .l-name::after { content: " · always in"; }
+.lang-count { min-height: 1.4em; color: var(--muted); font-size: .92rem; margin: 10px 0 8px; }
+.lang-actions { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
+
+/* ---------- 3. how to play ---------- */
 .howto { flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .h-big { font-size: clamp(2rem, .8rem + 4vh, 3.2rem); margin: 10px 0 clamp(18px, 4vh, 40px); }
 .rules {
@@ -415,6 +441,11 @@ body[data-screen="score"] .topbar { visibility: hidden; }
 /* Phones (portrait): one roomy column. The clip screen fits without scrolling; the others scroll. */
 @media (max-width: 600px) {
   :root { --pad-x: 20px; --radius: 18px; }
+  .lang { justify-content: flex-start; padding-top: 18px; }
+  .lang-grid { grid-template-columns: 1fr 1fr; }
+  .lang .h-big { font-size: 1.6rem; }
+  .lang-actions .btn { flex: 1 1 40%; }
+  .lang-actions .btn.big { flex-basis: 100%; order: -1; }
   body { font-size: 15.5px; }
   .topbar { padding-top: 16px; }
   .logo { height: 24px; }

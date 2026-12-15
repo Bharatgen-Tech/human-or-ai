@@ -257,8 +257,121 @@ try {
     await mctx.close();
   }
 
+  // ---- Many languages: the same game with the clips split between the 23 languages (by voice, so twins stay together). ----
+  const Languages = require('../public/languages.js');
+  const codes = Languages.LIST.map((l) => l.code);
+  const voiceList = [...new Set(manifest.clips.map((c) => c.voice || c.id))].sort();
+  const langOfVoice = new Map(voiceList.map((v, i) => [v, codes[i % codes.length]]));
+  const multi = { ...manifest, version: 'mlang1', clips: manifest.clips.map((c) => ({ ...c, lang: langOfVoice.get(c.voice || c.id) })) };
+  const langOfClip = new Map(multi.clips.map((c) => [c.id, c.lang]));
+  const withLanguages = (c) => c.route('**/clips/manifest.json', (r) => r.fulfill({ json: multi }));
+  const gameClips = (pg) => pg.evaluate(() => window.__hoa.game.clips.map((c) => ({ id: c.id, source: c.source, voice: c.voice })));
+  async function playFast(pg) {
+    await pg.evaluate(() => { window.__hoa.audio.muted = true; window.__hoa.audio.defaultPlaybackRate = 16; });
+    await pg.locator('#btn-go:not([disabled])').waitFor({ timeout: 15000 });
+    await pg.click('#btn-go');
+    for (let i = 0; i < 10; i++) {
+      await pg.waitForFunction((n) => document.getElementById('q-num').textContent === String(n) && !window.__hoa.game.q.answered, i + 1);
+      await pg.click(i % 2 ? '#btn-ai' : '#btn-human');
+    }
+    await pg.locator('#screen-score.active').waitFor();
+  }
+
+  const lctx = await browser.newContext({ viewport: { width: 1280, height: 600 } });
+  await withLanguages(lctx);
+  const lp = await lctx.newPage();
+  lp.on('pageerror', (e) => errors.push('languages: ' + e.message));
+  await lp.goto(base);
+  await lp.locator('#btn-start:not([disabled])').waitFor({ timeout: 15000 });
+
+  // Neha: English + Hindi + Tamil.
+  await lp.fill('#name-input', 'Neha');
+  await lp.press('#name-input', 'Enter');
+  await lp.locator('#screen-lang.active').waitFor();
+  assert.equal(await lp.textContent('#lang-name'), 'Neha');
+  assert.equal(await lp.locator('.lang-chip').count(), 23, 'English and the 22 languages');
+  const [lh, linner] = await lp.evaluate(() => [document.documentElement.scrollHeight, innerHeight]);
+  assert.ok(lh <= linner, `language screen is ${lh}px tall in a ${linner}px window`);
+  assert.equal(await lp.getAttribute('.lang-chip[data-lang=en]', 'aria-pressed'), 'true', 'English is always in');
+  assert.equal(await lp.getAttribute('.lang-chip[data-lang=en]', 'aria-disabled'), 'true');
+  assert.equal(await lp.isDisabled('#btn-lang-go'), true, 'needs at least one more language');
+  await lp.click('.lang-chip[data-lang=en]');
+  assert.equal(await lp.getAttribute('.lang-chip[data-lang=en]', 'aria-pressed'), 'true', 'English cannot be switched off');
+  assert.equal(await lp.isDisabled('#btn-lang-go'), true);
+  await lp.click('.lang-chip[data-lang=hi]');
+  await lp.click('.lang-chip[data-lang=ta]');
+  await lp.click('.lang-chip[data-lang=hi]'); // off
+  await lp.click('.lang-chip[data-lang=hi]'); // on again
+  assert.equal(await lp.isDisabled('#btn-lang-go'), false);
+  assert.match(await lp.textContent('#lang-count'), /3 languages/);
+  await shot('8-languages');
+  await lp.click('#btn-lang-go');
+  await lp.locator('#screen-howto.active').waitFor();
+  await lp.locator('#btn-go:not([disabled])').waitFor({ timeout: 15000 });
+  const nehaLangs = await lp.evaluate(() => window.__hoa.game.langs);
+  assert.deepEqual(nehaLangs, ['en', 'hi', 'ta']);
+  const neha = await gameClips(lp);
+  assert.equal(neha.length, 10);
+  assert.equal(new Set(neha.map((c) => c.voice)).size, 10, 'no voice twice');
+  const nehaSeen = new Set(neha.map((c) => langOfClip.get(c.id)));
+  assert.deepEqual([...nehaSeen].sort(), ['en', 'hi', 'ta'], 'only the chosen languages, and each of them plays');
+  await playFast(lp);
+  await lp.click('#btn-end');
+  await lp.locator('#screen-high.active').waitFor();
+  assert.match(await lp.textContent('#reveal li:first-child .tag'), /· (English|Hindi|Tamil)$/, 'the reveal names the language');
+
+  // Omar: goes Back from the language screen (his name is freed), then picks everything.
+  await lp.click('#btn-challenge');
+  await lp.locator('#screen-start.active').waitFor();
+  await lp.fill('#name-input', 'Omar');
+  await lp.press('#name-input', 'Enter');
+  await lp.locator('#screen-lang.active').waitFor();
+  await lp.click('#btn-lang-back');
+  await lp.locator('#screen-start.active').waitFor();
+  await lp.waitForFunction(() => window.__hoa.jobs.items.length === 0, null, { timeout: 10000 });
+  await lp.fill('#name-input', 'Omar');
+  await lp.press('#name-input', 'Enter');
+  await lp.locator('#screen-lang.active').waitFor();
+  await lp.click('#btn-lang-all');
+  assert.match(await lp.textContent('#lang-count'), /23 languages/);
+  assert.equal(await lp.textContent('#btn-lang-all'), 'Clear');
+  await lp.click('#btn-lang-go');
+  await lp.locator('#btn-go:not([disabled])').waitFor({ timeout: 15000 });
+  const omar = await gameClips(lp);
+  const omarLangs = omar.map((c) => langOfClip.get(c.id));
+  assert.equal(omar.length, 10);
+  assert.ok(omarLangs.includes('en'), 'English is in, even with 23 languages and 10 clips');
+  assert.equal(new Set(omarLangs).size, 10, 'ten clips, ten different languages');
+  assert.notDeepEqual(omar.map((c) => c.id).sort(), neha.map((c) => c.id).sort(), 'every player gets a new set');
+  await lctx.close();
+
+  // Phone: the language screen fits the width, in two columns.
+  const pctx = await browser.newContext({ ...devices['iPhone SE'] });
+  await withLanguages(pctx);
+  const pp = await pctx.newPage();
+  pp.on('pageerror', (e) => errors.push('phone languages: ' + e.message));
+  await pp.goto(base);
+  await pp.locator('#btn-start:not([disabled])').waitFor({ timeout: 15000 });
+  await pp.fill('#name-input', 'Pia');
+  await pp.tap('#btn-start');
+  await pp.locator('#screen-lang.active').waitFor();
+  const [pw, piw] = await pp.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+  assert.ok(pw <= piw, `phone language screen: ${pw}px wide in ${piw}px`);
+  await pp.tap('.lang-chip[data-lang=sat]');
+  await pp.tap('#btn-lang-go');
+  await pp.locator('#btn-go:not([disabled])').waitFor({ timeout: 15000 });
+  assert.deepEqual(await pp.evaluate(() => window.__hoa.game.langs), ['en', 'sat']);
+  await pctx.close();
+
+  // The answers carry each clip's language; the scores carry the languages chosen.
+  const answersCsv = await csv('api/results.csv?token=t');
+  const nehaRows = answersCsv.filter((r) => r.player_name === 'Neha');
+  assert.equal(nehaRows.length, 10);
+  for (const r of nehaRows) assert.equal(r.lang, langOfClip.get(r.clip_id), 'lang column matches the clip');
+  assert.equal((await csv('api/scores.csv?token=t')).find((r) => r.name === 'Neha').languages, 'en hi ta');
+
   assert.deepEqual(errors, []);
-  console.log('e2e: names, how-to, answering mid-clip, running clock, replays, shared deck, 8/10 and 0/10 games, score + answers, high score, challenge, leaderboard, offline claim + deal, quit, phones.');
+  console.log('e2e: names, how-to, answering mid-clip, running clock, replays, shared deck, 8/10 and 0/10 games, score + answers, high score, challenge, leaderboard, offline claim + deal, quit, phones, language choice (laptop and phone), per-language games.');
 } finally {
   await browser.close();
   server.close();
