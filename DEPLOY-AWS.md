@@ -64,7 +64,7 @@ The image is built on the official Node 22 Alpine image, pulled from Amazon ECR 
 
 ```bash
 sudo useradd --system --home /opt/human-or-ai human-or-ai
-sudo git clone -b claude/quirky-ptolemy-r7eqwc https://github.com/tejasdhawade-345/Tech-Connect-2026 /opt/human-or-ai
+sudo git clone -b claude/quirky-ptolemy-r7eqwc https://github.com/Bharatgen-Tech/human-or-ai /opt/human-or-ai
 sudo chown -R human-or-ai /opt/human-or-ai
 ```
 

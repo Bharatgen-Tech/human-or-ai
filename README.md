@@ -1,4 +1,4 @@
-# Tech-Connect-2026
+# human-or-ai
 Design assets for Tech Connect 2026
 
 ## Human or AI? Booth game
@@ -121,7 +121,7 @@ By default only **fully heard clips** count, so a clip that failed to play doesn
 
 The repo is ready for Vercel as it is: `vercel.json` serves `public/` and the functions in `api/` handle names, answers and scores, stored in **Upstash Redis**, which Vercel offers as a one-click add-on.
 
-1. In Vercel: **Add New → Project → Import** `tejasdhawade-345/tech-connect-2026`. Leave the framework as *Other*; no build step is needed. Deploy.
+1. In Vercel: **Add New → Project → Import** `Bharatgen-Tech/human-or-ai`. Leave the framework as *Other*; no build step is needed. Deploy.
 2. **Storage → Create Database → Upstash for Redis**, connect it to this project. This adds `KV_REST_API_URL` and `KV_REST_API_TOKEN` for you.
 3. **Settings → Environment Variables**: add `ADMIN_TOKEN` (any long secret, used to download the CSV).
 4. Redeploy so the new settings take effect.
