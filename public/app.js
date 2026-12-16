@@ -174,6 +174,11 @@
   /* ---------- names and the leaderboard ---------- */
 
   const usedNames = () => store(LS.names) || {};
+  // Set when the sign-in gate is on and this person is signed in (Google or email code). Then the server
+  // knows who is playing, so the same person can play again under their own name, and each finished game
+  // is saved as their next attempt. This laptop's own list of used names is skipped: it can't tell people apart.
+  let signedIn = false;
+  let authReady = Promise.resolve();
   const localScores = () => store(LS.scores) || [];
 
   // When the leaderboard is reset on the server, forget this laptop's copies too.
@@ -190,7 +195,7 @@
 
   // Returns { result: 'ok' | 'taken' | 'invalid', name }, where name is how the name was first written.
   async function claimName(n, g) {
-    const local = usedNames()[n.key];
+    const local = signedIn ? null : usedNames()[n.key];
     if (local) return { result: 'taken', name: local };
     const body = { name: n.name, player_id: g.playerId, game_id: g.id };
     if (API) {
@@ -208,9 +213,11 @@
         jobs.push({ id: 'claim:' + g.id, path: '/players', body });
       }
     }
-    const names = usedNames();
-    names[n.key] = n.name;
-    store(LS.names, names);
+    if (!signedIn) {
+      const names = usedNames();
+      names[n.key] = n.name;
+      store(LS.names, names);
+    }
     return { result: 'ok', name: n.name };
   }
 
@@ -228,7 +235,7 @@
     const rows = new Map();
     for (const r of (server ? server.top : [])) {
       const n = cleanName(r.name);
-      if (n) rows.set(n.key, { name: r.name, key: n.key, score: r.score, total: r.total, ms: r.ms });
+      if (n) rows.set(n.key, { name: r.name, key: n.key, score: r.score, total: r.total, ms: r.ms, attempts: r.attempts || 1 });
     }
     // Add this laptop's scores the server hasn't got yet (all of them when the server can't be reached).
     const pending = new Set(jobs.items.filter((j) => j.path === '/scores').map((j) => j.body.game_id));
@@ -258,6 +265,12 @@
         const td = document.createElement('td');
         td.textContent = v;
         tr.appendChild(td);
+      }
+      if (r.attempts > 1) {
+        const tries = document.createElement('span');
+        tries.className = 'tries';
+        tries.textContent = r.attempts + ' tries';
+        tr.cells[1].appendChild(tries);
       }
       tbody.appendChild(tr);
     }
@@ -382,10 +395,16 @@
         : 'We need something to call you. Your first name works.');
     }
     busy(true, 'Checking…');
+    // Know whether this person is signed in before checking the name (a few seconds at most).
+    await Promise.race([authReady, new Promise((r) => setTimeout(r, 4000))]);
     const g = newGame(n);
     const { result, name: takenBy } = await claimName(n, g);
     busy(false);
-    if (result === 'taken') return nameError(`${takenBy} has already played. Each name gets one shot.`);
+    if (result === 'taken') {
+      return nameError(signedIn
+        ? `Someone else already plays as ${takenBy}. Add your surname or an initial.`
+        : `${takenBy} has already played. Each name gets one shot.`);
+    }
     if (result === 'invalid') return nameError('Letters only, please, up to 24 of them.');
     begin(g);
   }
@@ -756,6 +775,7 @@
     el.badge.hidden = score < CFG.badgeThreshold;
     renderReveal();
     saveScore();
+    if (isPhoneLayout()) prepareShareCard();
 
     show('score');
     confetti(score >= CFG.badgeThreshold ? 260 : 160);
@@ -806,13 +826,151 @@
     });
   }
 
-  // On a phone there's no next player waiting, so the score can be shared instead.
+  // On a phone there's no next player waiting, so the score can be shared instead: as a picture of the
+  // score card where the phone can share files (most can), else as a line of text.
+  const shareText = (g) => `I scored ${g.score}/${g.answers.length} on Human or AI? in ${formatTime(g.ms)}. `
+    + `Think you can tell ${CFG.ttsName} from a real person? 🎧`;
+  const shareUrl = () => location.origin + location.pathname + '?ref=share';
+
+  // Draws the score card as a 1080×1350 PNG (the 4:5 shape feeds and chats show whole).
+  // Made as soon as the score shows, so tapping Share can open the share sheet straight away:
+  // phones only allow it right after a tap, with no waiting in between.
+  async function drawShareCard(g, msg, sub) {
+    const W = 1080, H = 1350;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    const display = '"Bricolage Grotesque", system-ui, sans-serif';
+    const body = '"Inter", system-ui, sans-serif';
+    // The brand fonts and logo, but never more than 1.5 s of waiting: system fonts are fine too.
+    const upTo = (p) => Promise.race([p, new Promise((r) => setTimeout(r, 1500))]).catch(() => {});
+    await upTo(Promise.all([
+      document.fonts.load(`700 100px ${display}`), document.fonts.load(`600 100px ${display}`),
+      document.fonts.load(`500 40px ${body}`), document.fonts.load(`600 40px ${body}`), document.fonts.load(`400 40px ${body}`),
+    ]));
+    const logo = new Image(1810, 448); // the SVG has no size of its own, so Safari needs one to draw it
+    logo.src = 'brand/logo-white.svg';
+    const logoOk = await upTo(logo.decode().then(() => true));
+
+    // Ground, saffron glow and the neel/kesar band, as on the card on screen.
+    ctx.fillStyle = '#0A3D73';
+    ctx.fillRect(0, 0, W, H);
+    const glow = ctx.createRadialGradient(W * 0.92, H * 0.05, 0, W * 0.92, H * 0.05, W * 0.55);
+    glow.addColorStop(0, 'rgba(245,146,34,.3)');
+    glow.addColorStop(1, 'rgba(245,146,34,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#05539C'; ctx.fillRect(0, 0, W / 2, 16);
+    ctx.fillStyle = '#F59222'; ctx.fillRect(W / 2, 0, W / 2, 16);
+
+    const text = (t, x, y, font, color, align = 'center', spacing = 0) => {
+      ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
+      if ('letterSpacing' in ctx) ctx.letterSpacing = spacing + 'px';
+      ctx.fillText(t, x, y);
+      if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
+    };
+    // Wraps t to lines no wider than max, centred; returns the y below the last line.
+    const para = (t, y, font, color, max, lh) => {
+      ctx.font = font;
+      const lines = [];
+      let line = '';
+      for (const w of String(t).split(/\s+/).filter(Boolean)) {
+        const tryLine = line ? line + ' ' + w : w;
+        if (line && ctx.measureText(tryLine).width > max) { lines.push(line); line = w; } else line = tryLine;
+      }
+      if (line) lines.push(line);
+      for (const l of lines.slice(0, 3)) { text(l, W / 2, y, font, color); y += lh; }
+      return y;
+    };
+
+    if (logoOk) ctx.drawImage(logo, 90, 92, 90 * 1810 / 448, 90);
+    text('Human or AI?', W - 90, 155, `600 46px ${display}`, '#FFFFFF', 'right');
+
+    text(`${g.name}’s score`.toUpperCase(), W / 2, 380, `600 36px ${body}`, '#FFC27A', 'center', 4);
+
+    // The score: the number with the hand-drawn saffron underline, then "/10" in a softer white.
+    const num = String(g.score);
+    const of = '/' + g.answers.length;
+    ctx.font = `700 400px ${display}`;
+    const nw = ctx.measureText(num).width;
+    ctx.font = `700 170px ${display}`;
+    const ow = ctx.measureText(of).width;
+    const x0 = (W - nw - ow - 16) / 2;
+    text(num, x0, 740, `700 400px ${display}`, '#FFFFFF', 'left');
+    text(of, x0 + nw + 16, 740, `700 170px ${display}`, 'rgba(255,255,255,.6)', 'left');
+    ctx.strokeStyle = '#F59222'; ctx.lineWidth = 18; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x0 + 6, 790);
+    ctx.bezierCurveTo(x0 + nw * 0.3, 770, x0 + nw * 0.6, 806, x0 + nw - 6, 782);
+    ctx.stroke();
+
+    let y = para(msg, 900, `700 62px ${display}`, '#FFFFFF', 900, 74);
+    para(sub, y + 6, `400 38px ${body}`, 'rgba(255,255,255,.82)', 880, 52);
+
+    // Time chip, and the Voice Detective badge when it was earned.
+    const badge = g.score >= CFG.badgeThreshold;
+    const chip = (x, w, label, strong) => {
+      ctx.fillStyle = 'rgba(255,255,255,.12)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, 1130, w, 84, 42); else ctx.rect(x, 1130, w, 84);
+      ctx.fill();
+      ctx.font = `500 34px ${body}`;
+      const lw = ctx.measureText(label + ' ').width;
+      ctx.font = `600 34px ${body}`;
+      const sw = ctx.measureText(strong).width;
+      const tx = x + (w - lw - sw) / 2;
+      text(label + ' ', tx, 1184, `500 34px ${body}`, 'rgba(255,255,255,.8)', 'left');
+      text(strong, tx + lw, 1184, `600 34px ${body}`, '#FFFFFF', 'left');
+    };
+    if (badge) {
+      chip(150, 340, 'Time', formatTime(g.ms));
+      ctx.fillStyle = 'rgba(255,255,255,.95)';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(530, 1130, 400, 84, 42); else ctx.rect(530, 1130, 400, 84);
+      ctx.fill();
+      ctx.fillStyle = '#F59222'; ctx.beginPath(); ctx.arc(576, 1172, 30, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#05539C'; ctx.beginPath(); ctx.arc(576, 1172, 24, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(572, 1168, 9, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(579, 1175); ctx.lineTo(587, 1183); ctx.stroke();
+      text('Voice Detective', 622, 1184, `600 36px ${display}`, '#0A3D73', 'left');
+    } else {
+      chip(W / 2 - 180, 360, 'Time', formatTime(g.ms));
+    }
+
+    text(`Can you tell ${CFG.ttsName} from a real person?`, W / 2, 1282, `500 32px ${body}`, 'rgba(255,255,255,.72)');
+    text(location.host, W / 2, 1322, `600 30px ${body}`, '#FFC27A');
+
+    return new Promise((resolve) => c.toBlob((b) => resolve(b), 'image/png'));
+  }
+
+  // Same test as the stylesheet uses to show Share instead of End game.
+  const isPhoneLayout = () => !!(window.matchMedia
+    && matchMedia('(hover: none) and (pointer: coarse), (max-width: 600px)').matches);
+
+  function prepareShareCard() {
+    if (!game || !el.share) return;
+    const g = game;
+    g.card = drawShareCard(g, el.msg.textContent, el.sub.textContent)
+      .then((blob) => (blob ? new File([blob], `human-or-ai-${g.score}-of-${g.answers.length}.png`, { type: 'image/png' }) : null))
+      .catch(() => null);
+    g.card.then((f) => { g.cardFile = f; });
+  }
+
   async function shareScore() {
     if (!game) return;
-    const url = location.origin + location.pathname + '?ref=share';
-    const text = `I scored ${game.score}/${game.answers.length} on Human or AI? in ${formatTime(game.ms)}. `
-      + `Think you can tell ${CFG.ttsName} from a real person? 🎧`;
-    if (navigator.share) {
+    const g = game;
+    const text = shareText(g);
+    const url = shareUrl();
+    // No waiting here: phones only open the share sheet straight after a tap. If the picture isn't
+    // ready yet (it takes well under a second), the text goes instead.
+    const file = g.cardFile;
+    const withPicture = !!(file && navigator.canShare && navigator.canShare({ files: [file] }));
+    if (withPicture) {
+      try { await navigator.share({ files: [file], title: 'Human or AI?', text: text + ' ' + url }); return; } catch (e) {
+        if (e && e.name === 'AbortError') return;
+      }
+    } else if (navigator.share) {
       try { await navigator.share({ title: 'Human or AI?', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
     }
     window.open('https://wa.me/?text=' + encodeURIComponent(text + ' ' + url), '_blank', 'noopener');
@@ -832,7 +990,9 @@
 
     const mine = { name: game.name, key: game.key, score: game.score, total: game.answers.length, ms: game.ms };
     const top = board.top[0] || mine;
-    const isTop = top.key === game.key;
+    // Signed-in players can play again, so the top row may be their own earlier, better game.
+    const isTop = top.key === game.key && top.score === mine.score && top.ms === mine.ms;
+    const ownCrown = top.key === game.key && !isTop;
     el.highTitle.textContent = isTop ? 'New high score! 👑' : 'The score to beat';
     el.highNum.textContent = top.score;
     el.highTotal.textContent = top.total;
@@ -840,9 +1000,11 @@
     el.highTime.textContent = formatTime(top.ms);
     const rank = board.me ? board.me.rank : null;
     const place = rank ? ` That’s #${rank} of ${board.players}.` : '';
+    const tries = signedIn && board.me && board.me.attempts > 1 ? ` Attempt ${board.me.attempts}, best score kept.` : '';
     el.highYou.textContent = isTop
       ? `${game.name}, you’re on top. For now. Who dares to beat ${top.score}/${top.total}?`
-      : `${game.name}, you scored ${mine.score}/${mine.total} in ${formatTime(mine.ms)}.${place} The crown is still up for grabs.`;
+      : `${game.name}, you scored ${mine.score}/${mine.total} in ${formatTime(mine.ms)}.${place}${tries}`
+        + (ownCrown ? ` Your best, ${top.score}/${top.total}, still holds the crown.` : ' The crown is still up for grabs.');
 
     show('high');
     if (isTop) confetti(220);
@@ -965,6 +1127,9 @@
       el.authUser.hidden = false;
       el.authUser.textContent = me.email || me.name || 'Signed in';
       el.logoutForm.hidden = false;
+      signedIn = true;
+      const note = $('name-note');
+      if (note) note.textContent = 'Play as often as you like. Your best score goes on the leaderboard.';
     } catch {
       /* auth optional when the endpoint is down and the page already loaded */
     }
@@ -976,7 +1141,7 @@
     document.querySelectorAll('[data-count]').forEach((n) => { n.textContent = CFG.gameLength; });
     document.querySelectorAll('[data-board-size]').forEach((n) => { n.textContent = CFG.leaderboardSize; });
     greet();
-    setupAuthChrome();
+    authReady = setupAuthChrome();
     setupGoogle();
     refreshStartBoard();
     // Keep the board fresh while the start screen waits for the next player (other laptops may be playing).

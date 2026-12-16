@@ -208,6 +208,7 @@ button, .btn, input { touch-action: manipulation; }
 .board td:first-child { width: 2.2em; color: var(--muted); font-weight: 600; }
 .board td:nth-child(2) { font-weight: 600; color: var(--charcoal); max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board td:nth-child(3) { font-weight: 600; }
+.board .tries { margin-left: .5em; font: 500 .78em var(--body); color: var(--muted); }
 .board td:nth-child(4) { color: var(--muted); }
 .board tr.top td { background: var(--kesar-soft); }
 .board tr.top td:first-child { color: var(--kesar-ink); }

@@ -4,12 +4,20 @@
   "outputDirectory": "public",
   "rewrites": [
     {
+      "source": "/api/me",
+      "destination": "/api/auth?p=/api/me"
+    },
+    {
       "source": "/api/results.csv",
       "destination": "/api/results"
     },
     {
       "source": "/api/scores.csv",
       "destination": "/api/results?table=scores"
+    },
+    {
+      "source": "/api/games.csv",
+      "destination": "/api/results?table=games"
     },
     {
       "source": "/login",
