@@ -110,7 +110,7 @@ function createServer({ store, storeKind, dataDir, adminToken = process.env.ADMI
         res.writeHead(308, { Location: BASE_PATH + '/' + raw.search, 'Cache-Control': 'no-store' });
         return res.end();
       }
-      if (raw.pathname.startsWith(BASE_PATH + '/')) req.url = req.url.slice(BASE_PATH.length);
+      if (raw.pathname.startsWith(BASE_PATH + '/')) req.url = raw.pathname.slice(BASE_PATH.length) + raw.search;
     }
     const url = new URL(req.url, 'http://local');
     const p = url.pathname;

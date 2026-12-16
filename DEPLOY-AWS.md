@@ -121,7 +121,7 @@ A Service plus your usual Ingress or ALB in front. On SIGTERM the server finishe
 ### Under a sub-path (playground.bharatgen.com/human-or-ai)
 
 1. Set `BASE_PATH=/human-or-ai` and `PUBLIC_URL=https://playground.bharatgen.com`.
-2. Route `/human-or-ai` and everything under `/human-or-ai/` to this server. Keeping or stripping the prefix both work: the server takes it off if it is still there.
+2. Route `/human-or-ai` and everything under `/human-or-ai/` to this server. Keeping the prefix is simplest: the server takes it off itself. If the proxy strips it instead, the proxy must also send `/human-or-ai` to `/human-or-ai/` (nginx: `location = /human-or-ai { return 308 /human-or-ai/; }`), or the page's links point outside the game.
 3. The server sends `/human-or-ai` to `/human-or-ai/` (the page's links are relative), keeps sign-in cookies on `Path=/human-or-ai`, and builds sign-in redirects and the Google callback with the prefix.
 4. Google sign-in: add `https://playground.bharatgen.com/human-or-ai/auth/callback` as an authorised redirect URI on the OAuth client.
 5. One leaderboard with the Vercel copy: give this server the same Upstash `KV_REST_API_URL` and `KV_REST_API_TOKEN` (option A). Then there is nothing to migrate.

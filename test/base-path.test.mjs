@@ -84,3 +84,10 @@ test('sign-in redirects, links and cookies stay under the sub-path', async () =>
   assert.match(cookies, /Path=\/human-or-ai;/);
   assert.doesNotMatch(cookies, /Path=\/;/);
 });
+
+test('odd paths under the prefix are parsed once, not sliced by length', async () => {
+  const r = await get(open + '/human-or-ai//evil.example/api/health');
+  assert.notEqual(r.status, 500);
+  assert.ok(!(r.headers.get('location') || '').includes('evil.example'));
+  assert.equal((await get(open + '/human-or-ai/api/health?x=1')).status, 200);
+});
