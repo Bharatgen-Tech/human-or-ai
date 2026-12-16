@@ -44,6 +44,26 @@ const MIME = {
   '.webmanifest': 'application/manifest+json',
 };
 
+// One "bytes=a-b" range: [start, end], null for none or one we don't handle (send it all), false if it can't be met.
+function byteRange(header, size) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(header || '').trim());
+  if (!m || (m[1] === '' && m[2] === '')) return null;
+  let start;
+  let end;
+  if (m[1] === '') { // the last N bytes
+    const n = Number(m[2]);
+    if (!n) return false;
+    start = Math.max(0, size - n);
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
+  }
+  if (start >= size) return false;
+  if (start > end) return null; // not a valid range: ignore it
+  return [start, end];
+}
+
 function serveStatic(req, res, urlPath) {
   let rel;
   try { rel = decodeURIComponent(urlPath); } catch { return send(res, 400, 'Bad request'); }
@@ -58,13 +78,24 @@ function serveStatic(req, res, urlPath) {
       ? 'public, max-age=31536000, immutable'
       : 'no-cache';
     // setHeader (not writeHead) so a sliding session Set-Cookie from the auth gate is kept.
-    res.statusCode = 200;
     res.setHeader('Content-Type', MIME[ext] || 'application/octet-stream');
-    res.setHeader('Content-Length', st.size);
     res.setHeader('Cache-Control', cache);
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    if (req.method === 'HEAD') return res.end();
-    fs.createReadStream(file).pipe(res);
+    res.setHeader('Accept-Ranges', 'bytes');
+    // Byte ranges: Safari (iPhone and Mac) only plays audio from a server that answers them.
+    const range = byteRange(req.headers.range, st.size);
+    if (range === false) {
+      res.statusCode = 416;
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Content-Range', `bytes */${st.size}`);
+      return res.end();
+    }
+    const [start, end] = range || [0, st.size - 1];
+    res.statusCode = range ? 206 : 200;
+    if (range) res.setHeader('Content-Range', `bytes ${start}-${end}/${st.size}`);
+    res.setHeader('Content-Length', st.size ? end - start + 1 : 0);
+    if (req.method === 'HEAD' || !st.size) return res.end();
+    fs.createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res);
   });
 }
 

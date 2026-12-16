@@ -33,7 +33,7 @@
     board: $('board'), boardEmpty: $('board-empty'), boardCount: $('board-count'),
     howtoName: $('howto-name'), go: $('btn-go'),
     langName: $('lang-name'), langGrid: $('lang-grid'), langCount: $('lang-count'), langGo: $('btn-lang-go'),
-    langAll: $('btn-lang-all'), langBack: $('btn-lang-back'),
+    langBack: $('btn-lang-back'),
     qNum: $('q-num'), qTotal: $('q-total'), steps: $('steps'), clock: $('clock'),
     play: $('btn-play'), wave: $('wave'), qHint: $('q-hint'),
     human: $('btn-human'), ai: $('btn-ai'), quit: $('btn-quit'),
@@ -297,7 +297,7 @@
   // If the server can't be reached, this laptop deals from its own decks (games on this laptop still never repeat soon).
   async function dealClips(langs) {
     const count = gameSize(langs);
-    const takes = HoaDeck.allocate(HoaDeck.capacityByLanguage(manifest.clips, langs), count, Math.random, 'en');
+    const takes = HoaDeck.allocate(HoaDeck.capacityByLanguage(manifest.clips, langs), count, Math.random, langs.includes('en') ? 'en' : null);
     if (API) {
       try {
         const res = await request('/deal', { method: 'POST', body: { version: manifest.version, takes }, timeout: 4000 });
@@ -400,6 +400,7 @@
     const g = newGame(n);
     const { result, name: takenBy } = await claimName(n, g);
     busy(false);
+    if (result === 'taken' || result === 'invalid') dropAccountName();
     if (result === 'taken') {
       return nameError(signedIn
         ? `Someone else already plays as ${takenBy}. Add your surname or an initial.`
@@ -413,7 +414,25 @@
     el.start.disabled = on;
     el.name.disabled = on;
     if (on) el.start.textContent = text;
-    else el.start.innerHTML = 'Let’s play <span aria-hidden="true">→</span>';
+    else el.start.innerHTML = playLabel();
+  }
+
+  // Signed in with a usable account name: play under it, without asking for a name again.
+  let accountName = null;
+  const playLabel = () => (accountName ? `Play as ${accountName.name} ` : 'Let’s play ') + '<span aria-hidden="true">→</span>';
+  function applyAccountName() {
+    document.body.classList.toggle('named', Boolean(accountName));
+    if (!accountName) return;
+    el.name.value = accountName.name;
+    if (!el.start.disabled) el.start.innerHTML = playLabel();
+    if (document.activeElement === el.name) el.start.focus();
+  }
+  // The account name didn't work (taken by someone else, say): bring the name box back so they can type another.
+  function dropAccountName() {
+    if (!accountName) return;
+    accountName = null;
+    document.body.classList.remove('named');
+    if (!el.start.disabled) el.start.innerHTML = playLabel();
   }
 
   // The languages the manifest has clips for, in the usual order (English first).
@@ -424,7 +443,7 @@
     return known.concat(unknown);
   }
 
-  // The name is ours: let the player choose languages (English is always in), then show the rules.
+  // The name is ours: let the player choose one language, then show the rules.
   // With clips in one language only, there is nothing to choose and the rules come straight away.
   function begin(g) {
     game = g;
@@ -445,9 +464,7 @@
       b.type = 'button';
       b.className = 'lang-chip';
       b.dataset.lang = l.code;
-      const always = l.code === 'en';
-      b.setAttribute('aria-pressed', always ? 'true' : 'false');
-      if (always) b.setAttribute('aria-disabled', 'true');
+      b.setAttribute('aria-pressed', 'false');
       const native = document.createElement('span');
       native.className = 'l-native';
       native.lang = l.code;
@@ -463,37 +480,28 @@
   }
 
   function toggleLanguage(code) {
-    if (!game || !game.picked || code === 'en') return;
-    if (game.picked.has(code)) game.picked.delete(code); else game.picked.add(code);
+    if (!game || !game.picked) return;
+    const was = game.picked.has(code);
+    game.picked.clear();
+    if (!was) game.picked.add(code);
     paintLanguages();
   }
 
+  // One language per game (Kritika, 16 Dec 2026): the player picks exactly one, English included.
   function paintLanguages() {
     const picked = game.picked;
-    const others = [...el.langGrid.children].filter((b) => b.dataset.lang !== 'en');
-    others.forEach((b) => b.setAttribute('aria-pressed', picked.has(b.dataset.lang) ? 'true' : 'false'));
-    const n = picked.size;
-    el.langGo.disabled = n === 0;
-    el.langGo.innerHTML = n ? 'Next <span aria-hidden="true">→</span>' : 'Pick at least one';
-    el.langAll.textContent = n === others.length ? 'Clear' : 'Pick all';
-    el.langCount.textContent = n
-      ? `English + ${n} more: ${n + 1} language${n ? 's' : ''} in the mix.`
-      : 'Tap the languages you’d like to hear.';
-  }
-
-  function pickAllLanguages() {
-    if (!game || !game.picked) return;
-    const others = [...el.langGrid.children].map((b) => b.dataset.lang).filter((c) => c !== 'en');
-    if (game.picked.size === others.length) game.picked.clear(); else others.forEach((c) => game.picked.add(c));
-    paintLanguages();
+    [...el.langGrid.children].forEach((b) => b.setAttribute('aria-pressed', picked.has(b.dataset.lang) ? 'true' : 'false'));
+    const code = [...picked][0];
+    el.langGo.disabled = !code;
+    el.langGo.innerHTML = code ? 'Next <span aria-hidden="true">→</span>' : 'Pick a language';
+    el.langCount.textContent = code
+      ? `${HoaLanguages.info(code).name} it is. All ${gameSize([code])} voices will be in it.`
+      : 'Tap the language you’d like to hear.';
   }
 
   function confirmLanguages() {
-    if (!game || !game.picked || !game.picked.size) return;
-    const g = game;
-    const chosen = HoaLanguages.LIST.map((l) => l.code).filter((c) => c === 'en' || g.picked.has(c));
-    for (const c of g.picked) if (!chosen.includes(c)) chosen.push(c);
-    startDeal(g, chosen);
+    if (!game || !game.picked || game.picked.size !== 1) return;
+    startDeal(game, [...game.picked]);
   }
 
   // Deal this game's clips from the chosen languages and load them while the player reads the rules.
@@ -1015,9 +1023,10 @@
     stopAudio();
     game = null;
     el.form.reset();
+    applyAccountName();
     clearNameError();
     show('start');
-    el.name.focus();
+    (accountName ? el.start : el.name).focus();
     refreshStartBoard();
   }
 
@@ -1076,7 +1085,6 @@
   el.ai.addEventListener('click', () => answer('ai'));
   el.quit.addEventListener('click', quit);
   el.langGo.addEventListener('click', confirmLanguages);
-  el.langAll.addEventListener('click', pickAllLanguages);
   el.langBack.addEventListener('click', quitNow); // the name is freed, as when quitting a game
   el.end.addEventListener('click', endGame);
   el.share.addEventListener('click', shareScore);
@@ -1138,8 +1146,17 @@
         el.authUser.textContent = me.email || me.name || 'Signed in';
       }
       signedIn = true;
+      // The account's first name goes on the board (Google gives one; email sign-in may not, and then the name box stays).
+      // Skipped if the player has already started typing a name.
+      const full = String(me.name || '').trim();
+      if (!el.name.value.trim()) {
+        accountName = cleanName(full.split(/\s+/)[0] || '');
+        applyAccountName();
+      }
       const note = $('name-note');
-      if (note) note.textContent = 'Play as often as you like. Your best score goes on the leaderboard.';
+      if (note) note.textContent = accountName
+        ? `Signed in as ${accountName.name}. Play as often as you like. Your best score goes on the leaderboard.`
+        : 'Play as often as you like. Your best score goes on the leaderboard.';
     } catch {
       /* keep Sign out: the page is already behind the auth gate */
     }
@@ -1169,8 +1186,8 @@
       .then(() => {
         el.name.disabled = false;
         el.start.disabled = false;
-        el.start.innerHTML = 'Let’s play <span aria-hidden="true">→</span>';
-        if (current() === 'screen-start') el.name.focus();
+        el.start.innerHTML = playLabel();
+        if (current() === 'screen-start') (accountName ? el.start : el.name).focus();
       })
       .catch(() => {
         el.start.textContent = 'Not available';

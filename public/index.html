@@ -73,17 +73,16 @@
     </aside>
   </section>
 
-  <!-- 2. Language choice: English is always in; the player adds one or more others -->
+  <!-- 2. Language choice: the player picks one language (English included) -->
   <section id="screen-lang" class="screen lang" aria-labelledby="lang-title">
-    <p class="eyebrow">Your languages</p>
-    <h2 id="lang-title" class="h-big">Hi <span id="lang-name"></span>, which languages do you speak?</h2>
-    <p class="lang-lede">English is always in. Add one or more, and your voices will come from those.</p>
+    <p class="eyebrow">Your language</p>
+    <h2 id="lang-title" class="h-big">Hi <span id="lang-name"></span>, which language do you want to hear?</h2>
+    <p class="lang-lede">Pick one. Every voice in your game will speak it.</p>
     <div id="lang-grid" class="lang-grid" role="group" aria-label="Languages"></div>
     <p id="lang-count" class="lang-count" aria-live="polite"></p>
     <div class="lang-actions">
       <button id="btn-lang-back" class="btn ghost" type="button">Back</button>
-      <button id="btn-lang-all" class="btn ghost" type="button">Pick all</button>
-      <button id="btn-lang-go" class="btn big" type="button" disabled>Pick at least one</button>
+      <button id="btn-lang-go" class="btn big" type="button" disabled>Pick a language</button>
     </div>
   </section>
 
