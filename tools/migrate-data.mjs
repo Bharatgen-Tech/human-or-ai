@@ -22,7 +22,7 @@ const require = createRequire(import.meta.url);
 const { createRedisStore } = require('../lib/redis-tcp-store.js');
 const { createFileStore } = require('../lib/file-store.js');
 
-const HASHES = ['hoa:answers', 'hoa:players', 'hoa:scores', 'hoa:deal', 'hoa:google'];
+const HASHES = ['hoa:answers', 'hoa:players', 'hoa:scores', 'hoa:deal', 'hoa:google', 'hoa:games', 'hoa:attempts'];
 const STRINGS = ['hoa:epoch'];
 
 const args = process.argv.slice(2);

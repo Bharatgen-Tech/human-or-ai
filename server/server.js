@@ -3,7 +3,7 @@
 // - Serves the game from ../public (behind Appwrite Google / email-OTP auth when configured)
 // - The same API as the Vercel functions in api/ (see lib/api.js):
 //   POST /api/answers, /api/players, /api/release, /api/scores, /api/deal, /api/admin
-//   GET  /api/leaderboard, /api/scoreboard, /api/results.csv, /api/scores.csv, /api/health, /api/me
+//   GET  /api/leaderboard, /api/scoreboard, /api/results.csv, /api/scores.csv, /api/games.csv, /api/health, /api/me
 //
 // Where data is kept depends on the environment (see lib/store.js): REDIS_URL (any Redis, e.g. AWS
 // ElastiCache), else Upstash over HTTPS (KV_REST_API_URL + KV_REST_API_TOKEN), else data/store.jsonl.
@@ -80,8 +80,8 @@ function createServer({ store, storeKind, dataDir, adminToken = process.env.ADMI
 
   const routes = {
     'POST /api/answers': ({ body }) => api.postAnswers(store, body),
-    'POST /api/players': ({ body }) => api.postPlayer(store, body),
-    'POST /api/scores': ({ body }) => api.postScore(store, body),
+    'POST /api/players': ({ body, user }) => api.postPlayer(store, body, user),
+    'POST /api/scores': ({ body, user }) => api.postScore(store, body, user),
     'POST /api/deal': ({ body }) => api.postDeal(store, body),
     'POST /api/release': ({ body }) => api.postRelease(store, body),
     'POST /api/admin': ({ body, headers, query }) => api.postAdmin(store, body, api.bearer(headers) || query.get('token'), adminToken),
@@ -91,6 +91,10 @@ function createServer({ store, storeKind, dataDir, adminToken = process.env.ADMI
     'GET /api/results.csv': ({ query }) => api.getResults(store, query, adminToken),
     'GET /api/scores.csv': ({ query }) => {
       query.set('table', 'scores');
+      return api.getResults(store, query, adminToken);
+    },
+    'GET /api/games.csv': ({ query }) => {
+      query.set('table', 'games');
       return api.getResults(store, query, adminToken);
     },
   };

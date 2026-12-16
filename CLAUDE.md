@@ -44,6 +44,7 @@ Run `npm test` and `npm run test:e2e` before every commit that touches `public/`
 - Secrets (`ADMIN_TOKEN`, `REDIS_URL` with its password, Upstash tokens) live only in environment variables or the secrets store. Never commit them or print them.
 - Wording is BharatGen's: plain, factual, a little cheeky in the game copy. Model name is Sooktam (`ttsName` in config.js).
 
-## Open request from the user
+## Attempts (Kritika, 16 Dec 2026)
 
-- **Attempt number:** store each player's attempt number alongside their score and time. Before building it, remind the user and ask whether to include it in the update. Also ask whether quit (unfinished) games count as attempts: quitting frees the name, so one name can play more than once.
+- With the sign-in gate on, a signed-in player can play again under their own name. Every finished game is saved in `hoa:games` with its attempt number (per account and name); quit games don't count. The board shows each name's best game and its number of tries (`core.bestPerName`). Signed out, a name still gets one game.
+- Never delete and rewrite a store row to "update" it (the store has no hset): add rows and work out the best one when reading.

@@ -15,11 +15,17 @@ const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hoa-e2e-'));
 const { server } = createServer({ dataDir, adminToken: 't' });
 await new Promise((r) => server.listen(0, r));
 const base = `http://127.0.0.1:${server.address().port}/`;
-const manifest = JSON.parse(fs.readFileSync(new URL('../public/clips/manifest.json', import.meta.url)));
+// The main games run on the English clips only (no language screen); the language part further down
+// spreads them over the 23 languages itself.
+const fullManifest = JSON.parse(fs.readFileSync(new URL('../public/clips/manifest.json', import.meta.url)));
+const manifest = { ...fullManifest, version: fullManifest.version + 'en', clips: fullManifest.clips.filter((c) => !c.lang || c.lang === 'en') };
+const englishOnly = (c) => c.route('**/clips/manifest.json', (r) => r.fulfill({ json: manifest }));
+const cardOut = process.env.HOA_CARD_OUT; // optional: where to save the phone's share picture
 const voiceOf = new Map(manifest.clips.map((c) => [c.id, c.voice || c.id]));
 
 const browser = await chromium.launch({ args: ['--autoplay-policy=user-gesture-required'] });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: shots ? 2 : 1 });
+await englishOnly(ctx);
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -221,6 +227,7 @@ try {
   const { devices } = require('playwright');
   for (const [dev, who] of [['iPhone SE', 'Kiran'], ['iPhone 13', 'Lata'], ['Pixel 7', 'Mohan']]) {
     const mctx = await browser.newContext({ ...devices[dev] });
+    await englishOnly(mctx);
     const m = await mctx.newPage();
     m.on('pageerror', (e) => errors.push(dev + ': ' + e.message));
     const size = () => m.evaluate(() => [document.documentElement.scrollWidth, innerWidth, document.documentElement.scrollHeight, innerHeight]);
@@ -247,6 +254,19 @@ try {
       await m.locator('#screen-score.active').waitFor();
       assert.equal(await m.isVisible('#btn-share'), true);
       assert.equal(await m.isVisible('#btn-end'), false);
+      // The score card is ready as a picture before Share is tapped.
+      await m.waitForFunction(() => window.__hoa.game.cardFile, null, { timeout: 10000 });
+      const card = await m.evaluate(async () => {
+        const f = window.__hoa.game.cardFile;
+        const img = await createImageBitmap(f);
+        const url = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
+        return { type: f.type, name: f.name, w: img.width, h: img.height, size: f.size, url };
+      });
+      assert.equal(card.type, 'image/png');
+      assert.deepEqual([card.w, card.h], [1080, 1350]);
+      assert.match(card.name, /^human-or-ai-\d+-of-10\.png$/);
+      assert.ok(card.size > 30000, 'the card has something drawn on it');
+      if (cardOut) fs.writeFileSync(cardOut, Buffer.from(card.url.split(',')[1], 'base64'));
     } else {
       await m.tap('#btn-human');
       await m.waitForFunction(() => document.getElementById('q-num').textContent === '2');
@@ -295,7 +315,7 @@ try {
   assert.equal(await lp.getAttribute('.lang-chip[data-lang=en]', 'aria-pressed'), 'true', 'English is always in');
   assert.equal(await lp.getAttribute('.lang-chip[data-lang=en]', 'aria-disabled'), 'true');
   assert.equal(await lp.isDisabled('#btn-lang-go'), true, 'needs at least one more language');
-  await lp.click('.lang-chip[data-lang=en]');
+  await lp.click('.lang-chip[data-lang=en]', { force: true }); // the chip is disabled: a click does nothing
   assert.equal(await lp.getAttribute('.lang-chip[data-lang=en]', 'aria-pressed'), 'true', 'English cannot be switched off');
   assert.equal(await lp.isDisabled('#btn-lang-go'), true);
   await lp.click('.lang-chip[data-lang=hi]');

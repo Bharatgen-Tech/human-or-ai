@@ -83,7 +83,9 @@ Users, email verification, sessions, and OTP tokens live in Appwrite. This app n
 |---|---|
 | `hoa:players` | `name_key` → `{ name, name_key, player_id, game_id, claimed_at, google? }` |
 | `hoa:google` | `sha256(google:sub)[:32]` → `name_key` (one game per Google account; **no email**) |
-| `hoa:scores` | `name_key` → `{ name, score, time_ms, … }` |
+| `hoa:scores` | `name_key` → `{ name, score, time_ms, … }` (the name's first finished game) |
+| `hoa:games` | `game_id` → every finished game, with `attempt` (1st, 2nd, 3rd… game under that name) |
+| `hoa:attempts` | `sha256(account)[:32]:name_key`, or `name_key` when signed out → games finished so far; `g:<game_id>` → 1 once a game is counted |
 | `hoa:answers` | `answer_id` → full answer row (clip, guess, timing, device, …) |
 | `hoa:deal` | Shared deck cursor / seed for voice dealing |
 | `hoa:epoch` | Bumped on admin reset so booth laptops drop local caches |

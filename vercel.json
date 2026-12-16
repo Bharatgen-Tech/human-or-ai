@@ -12,6 +12,10 @@
       "destination": "/api/results?table=scores"
     },
     {
+      "source": "/api/games.csv",
+      "destination": "/api/results?table=games"
+    },
+    {
       "source": "/login",
       "destination": "/api/auth?p=/login"
     },
