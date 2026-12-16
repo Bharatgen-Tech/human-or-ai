@@ -52,7 +52,7 @@ test('page, clips and api work under the sub-path', async () => {
   assert.equal(page.status, 200);
   const html = await page.text();
   assert.match(html, /src="app.js"/);
-  assert.match(html, /action="logout"/);
+  assert.match(html, /href="logout"/);
   assert.equal((await get(open + '/human-or-ai/clips/manifest.json')).status, 200);
   assert.equal((await get(open + '/human-or-ai/api/health')).status, 200);
   const board = await get(open + '/human-or-ai/api/leaderboard');

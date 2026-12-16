@@ -28,7 +28,7 @@
   const $ = (id) => document.getElementById(id);
   const el = {
     banner: $('placeholder-banner'), who: $('who'), whoName: $('who-name'),
-    authUser: $('auth-user'), logoutForm: $('logout-form'),
+    authUser: $('auth-user'), logout: $('btn-logout'), logoutScore: $('btn-logout-score'),
     form: $('name-form'), name: $('name-input'), start: $('btn-start'), nameErr: $('name-error'),
     board: $('board'), boardEmpty: $('board-empty'), boardCount: $('board-count'),
     howtoName: $('howto-name'), go: $('btn-go'),
@@ -1109,29 +1109,39 @@
     }, 1000);
   }
 
+  function setLogoutVisible(on) {
+    if (el.logout) el.logout.hidden = !on;
+    if (el.logoutScore) el.logoutScore.hidden = !on;
+  }
+
   async function setupAuthChrome() {
-    if (!el.authUser || !el.logoutForm) return;
+    // Sign out stays visible until we know auth is off, so a failed /api/me cannot hide the only exit.
+    setLogoutVisible(true);
     try {
-      const res = await fetch((CFG.apiBase || 'api') + '/me', { credentials: 'same-origin', cache: 'no-store' });
+      const res = await fetch((API || 'api') + '/me', { credentials: 'same-origin', cache: 'no-store' });
       if (res.status === 401) {
         window.location.href = 'login';
         return;
       }
       if (!res.ok) return;
       const me = await res.json();
-      if (!me.auth_enabled) return;
+      if (!me.auth_enabled) {
+        setLogoutVisible(false);
+        return;
+      }
       if (!me.authenticated) {
         window.location.href = 'login';
         return;
       }
-      el.authUser.hidden = false;
-      el.authUser.textContent = me.email || me.name || 'Signed in';
-      el.logoutForm.hidden = false;
+      if (el.authUser) {
+        el.authUser.hidden = false;
+        el.authUser.textContent = me.email || me.name || 'Signed in';
+      }
       signedIn = true;
       const note = $('name-note');
       if (note) note.textContent = 'Play as often as you like. Your best score goes on the leaderboard.';
     } catch {
-      /* auth optional when the endpoint is down and the page already loaded */
+      /* keep Sign out: the page is already behind the auth gate */
     }
   }
 

@@ -30,9 +30,7 @@
   <div class="topbar-end">
     <span id="who" class="who" hidden>Playing: <strong id="who-name"></strong></span>
     <span id="auth-user" class="auth-user" hidden></span>
-    <form id="logout-form" class="logout-form" method="post" action="logout" hidden>
-      <button type="submit" class="btn-logout">Sign out</button>
-    </form>
+    <a id="btn-logout" class="btn-logout" href="logout">Sign out</a>
   </div>
 </header>
 
@@ -162,6 +160,7 @@
       <p class="photo-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg><span class="on-booth">Snap a photo of your score, then end the game.</span><span class="on-phone">Share it as a picture. Frame it. Flex it.</span></p>
       <button id="btn-end" class="btn big on-booth">End game <span aria-hidden="true">→</span></button>
       <button id="btn-share" class="btn big on-phone" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>Share my score</button>
+      <a id="btn-logout-score" class="btn-logout score-logout" href="logout">Sign out</a>
     </div>
 
     <div class="answers-col">

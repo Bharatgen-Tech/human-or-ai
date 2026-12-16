@@ -1,26 +1,29 @@
 #!/usr/bin/env node
 // Copies the game's data (names, answers, scores, the voice deck, Google links, the reset marker)
-// from one store to another, e.g. from the Upstash database used on Vercel to Redis on AWS.
+// from one store to another, e.g. from Upstash on Vercel to Postgres on AWS.
 // Nothing in the target is overwritten: a field already there is skipped, so running it twice is safe.
 // Prints counts only, never names or credentials.
 //
 // From (one of):
-//   KV_REST_API_URL + KV_REST_API_TOKEN (or UPSTASH_REDIS_REST_URL + _TOKEN)   Upstash, as on Vercel
+//   FROM_DATABASE_URL=postgres://...                                          Postgres
 //   FROM_REDIS_URL=redis://...                                                any Redis
+//   KV_REST_API_URL + KV_REST_API_TOKEN (or UPSTASH_REDIS_REST_URL + _TOKEN)   Upstash, as on Vercel
 // To (one of):
+//   DATABASE_URL=postgres://...                                               Postgres
 //   REDIS_URL=redis://... or rediss://...                                     any Redis (e.g. ElastiCache)
 //   --to-file <folder>                                                        the file store (one server)
 // Add --dry-run to only count what would be copied.
 //
-// Example (Upstash -> ElastiCache):
-//   KV_REST_API_URL=... KV_REST_API_TOKEN=... REDIS_URL=rediss://user:pass@host:6379 node tools/migrate-data.mjs --dry-run
-//   KV_REST_API_URL=... KV_REST_API_TOKEN=... REDIS_URL=rediss://user:pass@host:6379 node tools/migrate-data.mjs
+// Example (Upstash -> Postgres):
+//   KV_REST_API_URL=... KV_REST_API_TOKEN=... DATABASE_URL=postgres://user:pass@host:5432/hoa node tools/migrate-data.mjs --dry-run
+//   KV_REST_API_URL=... KV_REST_API_TOKEN=... DATABASE_URL=postgres://user:pass@host:5432/hoa node tools/migrate-data.mjs
 
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { createRedisStore } = require('../lib/redis-tcp-store.js');
 const { createFileStore } = require('../lib/file-store.js');
+const { createPgStore } = require('../lib/pg-store.js');
 
 const HASHES = ['hoa:answers', 'hoa:players', 'hoa:scores', 'hoa:deal', 'hoa:google', 'hoa:games', 'hoa:attempts'];
 const STRINGS = ['hoa:epoch'];
@@ -32,49 +35,67 @@ const env = process.env;
 
 function die(msg) { console.error(msg); process.exit(1); }
 
-// Source: a function that runs one Redis command.
+async function hashPairs(store, key) {
+  if (store.hgetall) {
+    const flat = (await store.hgetall(key)) || [];
+    const pairs = [];
+    for (let i = 0; i + 1 < flat.length; i += 2) pairs.push([flat[i], flat[i + 1]]);
+    return pairs;
+  }
+  if (store.command) {
+    const flat = (await store.command('HGETALL', key)) || [];
+    const pairs = [];
+    for (let i = 0; i + 1 < flat.length; i += 2) pairs.push([flat[i], flat[i + 1]]);
+    return pairs;
+  }
+  die('Source store cannot list hash fields');
+}
+
 let source;
 let sourceName;
-if (env.FROM_REDIS_URL) {
-  const s = createRedisStore(env.FROM_REDIS_URL);
-  source = { cmd: (...a) => s.command(...a), close: () => s.close() };
+if (env.FROM_DATABASE_URL) {
+  source = createPgStore(env.FROM_DATABASE_URL);
+  sourceName = 'Postgres (FROM_DATABASE_URL)';
+} else if (env.FROM_REDIS_URL) {
+  source = createRedisStore(env.FROM_REDIS_URL);
   sourceName = 'Redis (FROM_REDIS_URL)';
 } else {
   const url = env.KV_REST_API_URL || env.UPSTASH_REDIS_REST_URL;
   const token = env.KV_REST_API_TOKEN || env.UPSTASH_REDIS_REST_TOKEN;
-  if (!url || !token) die('Set the source: KV_REST_API_URL and KV_REST_API_TOKEN (Upstash), or FROM_REDIS_URL.');
+  if (!url || !token) die('Set the source: FROM_DATABASE_URL, FROM_REDIS_URL, or Upstash KV_REST_API_URL and KV_REST_API_TOKEN.');
   source = {
-    async cmd(...a) {
+    async command(...a) {
       const res = await fetch(url.replace(/\/$/, ''), { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: JSON.stringify(a) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.error) throw new Error('Upstash error: ' + (data.error || res.status));
       return data.result;
     },
+    get: (...a) => source.command('GET', ...a),
     close() {},
   };
   sourceName = 'Upstash';
 }
 
-// Target: the store interface from lib/api.js.
 let target;
 let targetName;
 if (toFile) {
   target = createFileStore(toFile);
   targetName = `file store in ${toFile}`;
+} else if (env.DATABASE_URL || env.POSTGRES_URL) {
+  target = createPgStore(env.DATABASE_URL || env.POSTGRES_URL);
+  targetName = 'Postgres (DATABASE_URL)';
 } else if (env.REDIS_URL) {
   target = createRedisStore(env.REDIS_URL);
   targetName = 'Redis (REDIS_URL)';
 } else {
-  die('Set the target: REDIS_URL, or --to-file <folder>.');
+  die('Set the target: DATABASE_URL, REDIS_URL, or --to-file <folder>.');
 }
 
 console.log(`${dryRun ? 'Dry run: ' : ''}copying from ${sourceName} to ${targetName}`);
 let failed = false;
 try {
   for (const key of HASHES) {
-    const flat = (await source.cmd('HGETALL', key)) || [];
-    const pairs = [];
-    for (let i = 0; i + 1 < flat.length; i += 2) pairs.push([flat[i], flat[i + 1]]);
+    const pairs = await hashPairs(source, key);
     let copied = 0;
     if (!dryRun) {
       for (let i = 0; i < pairs.length; i += 200) {
@@ -84,7 +105,7 @@ try {
     console.log(`  ${key.padEnd(12)} ${String(pairs.length).padStart(6)} found${dryRun ? '' : `, ${copied} copied, ${pairs.length - copied} already there`}`);
   }
   for (const key of STRINGS) {
-    const value = await source.cmd('GET', key);
+    const value = source.get ? await source.get(key) : await source.command('GET', key);
     let note = value === null ? 'not set' : 'found';
     if (value !== null && !dryRun) {
       if ((await target.get(key)) === null) { await target.set(key, value); note = 'copied'; } else note = 'already there';
@@ -95,7 +116,7 @@ try {
   failed = true;
   console.error('Stopped: ' + e.message);
 } finally {
-  source.close();
-  if (target.close) target.close();
+  if (source.close) await source.close();
+  if (target.close) await target.close();
 }
 process.exit(failed ? 1 : 0);

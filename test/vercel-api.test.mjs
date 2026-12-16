@@ -61,6 +61,9 @@ before(async () => {
   await new Promise((r) => app.listen(0, r));
   base = `http://127.0.0.1:${app.address().port}`;
   process.env.ADMIN_TOKEN = TOKEN;
+  delete process.env.DATABASE_URL;
+  delete process.env.POSTGRES_URL;
+  delete process.env.REDIS_URL;
 });
 after(() => { upstash.close(); app.close(); });
 

@@ -1,6 +1,6 @@
 # Single-image, single-port deployment for Human or AI?
 # Serves the booth game (`public/`), `/api/*`, and Appwrite auth (`/login`, `/auth/*`) on :8000.
-# No npm packages. Build:  docker build -t human-or-ai .
+# Build:  docker build -t human-or-ai .
 # Run:   docker run -p 8000:8000 --env-file .env human-or-ai
 # See DEPLOY-AWS.md for every setting.
 #
@@ -13,7 +13,9 @@ ENV NODE_ENV=production \
     PORT=8000 \
     DATA_DIR=/data
 
-COPY package.json ./
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
+
 COPY lib ./lib
 COPY server ./server
 COPY public ./public
@@ -26,7 +28,7 @@ RUN useradd --system --uid 10001 --home-dir /srv --shell /usr/sbin/nologin app \
 
 USER app
 
-# File-store fallback when neither REDIS_URL nor Upstash is set (single replica only).
+# File-store fallback when neither DATABASE_URL, REDIS_URL nor Upstash is set (single replica only).
 VOLUME /data
 
 EXPOSE 8000

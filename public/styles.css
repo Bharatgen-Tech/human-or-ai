@@ -94,13 +94,15 @@ body {
   font-size: .85rem; color: var(--muted); max-width: 180px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.logout-form { margin: 0; }
 .btn-logout {
-  appearance: none; border: 1px solid var(--line); background: var(--white);
+  appearance: none; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line); background: var(--white);
   color: var(--ink); font: inherit; font-size: .85rem; font-weight: 600;
   min-height: 36px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+  text-decoration: none;
 }
 .btn-logout:hover { border-color: var(--neel); background: var(--sky-soft); }
+.score-logout { margin-top: 12px; }
 
 #app {
   flex: 1; display: flex; flex-direction: column;

@@ -1,13 +1,13 @@
 // Reference backend for the "Human or AI?" booth game, for hosts other than Vercel.
-// Zero dependencies: runs on any machine with Node 18+.
+// Runs on Node 18+. Postgres needs the `pg` package (`npm install`).
 // - Serves the game from ../public (behind Appwrite Google / email-OTP auth when configured)
 // - The same API as the Vercel functions in api/ (see lib/api.js):
 //   POST /api/answers, /api/players, /api/release, /api/scores, /api/deal, /api/admin
 //   GET  /api/leaderboard, /api/scoreboard, /api/results.csv, /api/scores.csv, /api/games.csv, /api/health, /api/me
 //
-// Where data is kept depends on the environment (see lib/store.js): REDIS_URL (any Redis, e.g. AWS
-// ElastiCache), else Upstash over HTTPS (KV_REST_API_URL + KV_REST_API_TOKEN), else data/store.jsonl.
-// Run more than one copy of the server only with Redis or Upstash: the file is per machine.
+// Where data is kept depends on the environment (see lib/store.js): DATABASE_URL (Postgres),
+// else REDIS_URL (any Redis, e.g. AWS ElastiCache), else Upstash over HTTPS, else data/store.jsonl.
+// Run more than one copy of the server only with Postgres, Redis or Upstash: the file is per machine.
 //
 // Auth (optional until AUTH_REQUIRED=1): set APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID, FORM_SECRET.
 // Google also needs GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, APPWRITE_API_KEY. See .env.example.
@@ -168,7 +168,7 @@ if (require.main === module) {
   const { server, store, storeKind } = createServer();
   server.listen(port, () => {
     console.log(`Human or AI? running at http://localhost:${port} (storage: ${storeKind})`);
-    if (storeKind === 'file') console.warn('Storage is a local file: fine for one server; set REDIS_URL before running more than one.');
+    if (storeKind === 'file') console.warn('Storage is a local file: fine for one server; set DATABASE_URL or REDIS_URL before running more than one.');
   });
   const stop = () => {
     server.close(() => { if (store.close) store.close(); process.exit(0); });

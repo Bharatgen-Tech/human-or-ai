@@ -17,9 +17,16 @@ The Vercel version (`api/*.js`) and this server share the same logic (`lib/api.j
 
 | Option | Set | Use when |
 |---|---|---|
+| **P. Postgres** (preferred) | `DATABASE_URL` | Names, answers and scores in Postgres. Any number of servers. Tables are created on first start. |
 | **A. Keep Upstash** (the database the Vercel site uses now) | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | Quickest move: no data to copy, any number of servers. Data stays at Upstash (on AWS, US East). |
 | **B. Redis on AWS**: ElastiCache, MemoryDB, or Redis/Valkey on a node | `REDIS_URL` | Data inside your own AWS account and network. Any number of servers. |
 | **C. A file on the server** | nothing (or `DATA_DIR`) | Only for **one** server process. Each copy of the server would have its own separate data. |
+
+For P:
+
+- URL form: `postgres://USER:PASSWORD@host:5432/dbname` (add `?sslmode=require` for RDS / managed Postgres).
+- The app creates `hoa_hash` and `hoa_kv` if they are missing. Give the DB user rights to create tables, or create them yourself (see `lib/pg-store.js`).
+- Security group: allow 5432 from the application nodes only.
 
 For B:
 
@@ -37,6 +44,7 @@ For B:
 | Variable | Needed | What it is |
 |---|---|---|
 | `ADMIN_TOKEN` | yes | Long random secret for CSV downloads and admin actions. Reuse the Vercel one if you like (Vercel → project → Settings → Environment Variables). |
+| `DATABASE_URL` | option P | Postgres connection URL, as above. Preferred over Redis when both are set. |
 | `REDIS_URL` | option B | Redis connection URL, as above. |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | option A | Upstash REST URL and token (Vercel env vars of the same names, or the Upstash console). |
 | `BASE_PATH` | under a sub-path | `/human-or-ai` when the game lives at `playground.bharatgen.com/human-or-ai/` (section 4). Leave it out at the root of a domain. |
@@ -128,7 +136,7 @@ A Service plus your usual Ingress or ALB in front. On SIGTERM the server finishe
 
 Check: `curl -I https://playground.bharatgen.com/human-or-ai` gives `308` to `/human-or-ai/`, and `https://playground.bharatgen.com/human-or-ai/api/health` gives `200`.
 
-## 5. Move the data from Vercel (options B and C)
+## 5. Move the data from Vercel (options P, B and C)
 
 `tools/migrate-data.mjs` copies everything from Upstash: names, answers, scores, the voice deck, the Google links and the reset marker.
 - It never overwrites data already in the target, so it is safe to run again.
@@ -138,12 +146,12 @@ Check: `curl -I https://playground.bharatgen.com/human-or-ai` gives `308` to `/h
 ```bash
 # The Upstash credentials: Vercel → Storage → the database → .env.local tab, or `vercel env pull`.
 export KV_REST_API_URL=... KV_REST_API_TOKEN=...
-export REDIS_URL=...                          # the new store
+export DATABASE_URL=postgres://...            # option P (or REDIS_URL=... for option B)
 node tools/migrate-data.mjs --dry-run         # shows what it would copy
 node tools/migrate-data.mjs                   # copies
 ```
 
-For option C, use `--to-file /path/to/data` instead of `REDIS_URL`, with the server stopped.
+For option C, use `--to-file /path/to/data` instead of `DATABASE_URL`, with the server stopped.
 
 **Cut-over order:**
 1. Migrate once.

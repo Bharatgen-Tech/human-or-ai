@@ -77,7 +77,7 @@ Two separate stores:
 **1. Appwrite (identity — only when the sign-in gate is on)**  
 Users, email verification, sessions, and OTP tokens live in Appwrite. This app never writes those into Redis/files. The browser holds a signed HttpOnly cookie (`session`) whose payload is an Appwrite session secret; Appwrite is the source of truth. A short in-memory cache remembers the user for `SESSION_CACHE_TTL` seconds so most requests do not call Appwrite.
 
-**2. Game store (Redis / Upstash / `data/store.jsonl`)** — keys:
+**2. Game store (Postgres / Redis / Upstash / `data/store.jsonl`)** — keys:
 
 | Key | Fields / values |
 |---|---|
@@ -189,10 +189,11 @@ From a laptop with the Vercel CLI, `npx vercel --prod` in this folder deploys th
 
 **See [DEPLOY-AWS.md](DEPLOY-AWS.md)** for running the game on your own AWS node or cluster: Docker, systemd or Kubernetes, ElastiCache or any Redis, HTTPS, health checks, and moving the data across from Vercel with `tools/migrate-data.mjs`.
 
-In short: `server/server.js` is a dependency-free Node server with the same API as the Vercel functions. It keeps data in Redis (`REDIS_URL`), Upstash (`KV_REST_API_URL` + `KV_REST_API_TOKEN`) or, for a single server, a file in `data/`:
+In short: `server/server.js` is a Node server with the same API as the Vercel functions. It keeps data in Postgres (`DATABASE_URL`), Redis (`REDIS_URL`), Upstash (`KV_REST_API_URL` + `KV_REST_API_TOKEN`) or, for a single server, a file in `data/`. Postgres needs `npm install` (the `pg` package).
 
 ```bash
-ADMIN_TOKEN=choose-a-secret REDIS_URL=redis://127.0.0.1:6379 PORT=8080 npm start
+npm install
+ADMIN_TOKEN=choose-a-secret DATABASE_URL=postgres://127.0.0.1:5432/human_or_ai PORT=8080 npm start
 ```
 
 ### Before the event
@@ -218,7 +219,7 @@ npm run test:e2e    # plays full games in a laptop-sized browser: answering mid-
 ```
 public/            the game (index.html, app.js, deck.js, languages.js, styles.css, config.js, clips/, brand/, auth/)
 api/               Vercel functions (thin wrappers around lib/api.js) + auth.js (also serves /api/me; Hobby allows 12 functions, middleware counts as one)
-lib/               API logic, stores, and lib/auth (Appwrite Google + OTP gate)
+lib/               API logic, Postgres/Redis/file stores, and lib/auth (Appwrite Google + OTP gate)
 server/server.js   standalone Node server for AWS or any other host (see DEPLOY-AWS.md)
 middleware.js      Vercel Edge bounce to /login when auth env is set
 .env.example       Appwrite / Google / store env vars

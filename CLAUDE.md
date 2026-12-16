@@ -11,8 +11,8 @@ README.md explains the game and its data; DEPLOY-AWS.md explains hosting it on A
   - `api.js`: every endpoint, written over a small store interface.
   - `core.js`: validation, CSV, the leaderboard.
   - `auth/`: Appwrite Google OAuth + email OTP (same model as param25-techfest-bff). Default-deny gate when `APPWRITE_*` + `FORM_SECRET` are set.
-  - Stores: `file-store.js`, `redis-store.js` (Upstash REST), `redis-tcp-store.js` (any Redis), and `store.js`, which picks one from the environment.
-- `server/server.js`: standalone Node server (no npm packages). Serves `public/` and `/api`. This is what runs on AWS.
+  - Stores: `pg-store.js` (Postgres), `file-store.js`, `redis-store.js` (Upstash REST), `redis-tcp-store.js` (any Redis), and `store.js`, which picks one from the environment (`DATABASE_URL` first).
+- `server/server.js`: standalone Node server. Serves `public/` and `/api`. This is what runs on AWS. Postgres needs `npm install` (`pg`).
 - `api/`: the same endpoints as Vercel functions, for the Vercel deployment.
 - `tools/`:
   - `prepare-clips.mjs`: turns recordings into game clips, one language or many (`All_lang_*` folders); needs ffmpeg.
@@ -23,8 +23,8 @@ README.md explains the game and its data; DEPLOY-AWS.md explains hosting it on A
 ## Commands
 
 ```bash
-npm start            # node server/server.js on :8080 (storage from env: REDIS_URL, else Upstash, else data/)
-npm test             # API + deck tests; the Redis tests run when redis-server is installed
+npm start            # node server/server.js on :8080 (storage: DATABASE_URL, else REDIS_URL, else Upstash, else data/)
+npm test             # API + deck tests; Redis tests need redis-server; Postgres tests need a reachable DATABASE_URL
 npm run test:e2e     # full games in Chromium at laptop and phone sizes (needs Playwright)
 npm run clips -- <folder>   # rebuild public/clips from recordings (needs ffmpeg)
 ```
@@ -33,7 +33,7 @@ Run `npm test` and `npm run test:e2e` before every commit that touches `public/`
 
 ## Rules for this repo
 
-- No dependencies: keep it plain Node and browser JS. The Redis client in `lib/redis-tcp-store.js` is hand-written for that reason.
+- Keep the browser JS dependency-free. The server may use `pg` for Postgres; the Redis client in `lib/redis-tcp-store.js` stays hand-written.
 - These are duplicated between browser and server and must stay identical:
   - `cleanName` (in `public/app.js` and `lib/core.js`);
   - `formatTime` (m:ss.cc, in both files).
@@ -41,7 +41,7 @@ Run `npm test` and `npm run test:e2e` before every commit that touches `public/`
 - Languages: English is always in a game; the player adds one or more. Clips carry `lang`; the language screen lists only languages that have clips. `POST /api/deal` takes `{ version, takes }` for per-language decks.
 - A clip's label never changes: human recordings are `source: "human"`, Sooktam clips are `source: "tts"`. Don't put both versions of one `voice` in a game (see `deck.js`).
 - Production data: never run the admin `reset`, delete keys, or overwrite stores without the user's explicit go-ahead. `migrate-data.mjs` only adds missing data.
-- Secrets (`ADMIN_TOKEN`, `REDIS_URL` with its password, Upstash tokens) live only in environment variables or the secrets store. Never commit them or print them.
+- Secrets (`ADMIN_TOKEN`, `DATABASE_URL`, `REDIS_URL` with its password, Upstash tokens) live only in environment variables or the secrets store. Never commit them or print them.
 - Wording is BharatGen's: plain, factual, a little cheeky in the game copy. Model name is Sooktam (`ttsName` in config.js).
 
 ## Attempts (Kritika, 16 Dec 2026)
