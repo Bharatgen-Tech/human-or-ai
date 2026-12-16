@@ -8,6 +8,7 @@
   --neel: #05539C;
   --kesar: #F59222;
   --ink: #1D2530;
+  --charcoal: #3F4955;
   --muted: #56606D;
   --line: #E3E6EA;
   --ground: #FBFBFC;
@@ -46,9 +47,9 @@ body.auth-body {
 }
 
 .auth-top {
-  padding: 24px clamp(16px, 4vw, 56px) 0;
+  padding: clamp(12px, 2.4vh, 26px) clamp(16px, 4vw, 56px) 0;
 }
-.auth-top .logo { height: 28px; width: auto; display: block; }
+.auth-top .logo { height: clamp(24px, 3.6vh, 34px); width: auto; display: block; }
 
 .auth-main {
   flex: 1;
@@ -57,6 +58,30 @@ body.auth-body {
   justify-content: center;
   padding: 32px clamp(16px, 4vw, 56px) 48px;
 }
+
+.auth-stack {
+  width: min(640px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.auth-title {
+  margin: 0;
+  text-align: center;
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: clamp(3.2rem, 1rem + 8vh, 6rem);
+  letter-spacing: -0.02em;
+  line-height: 1.02;
+  color: var(--charcoal);
+  white-space: nowrap;
+}
+
+.ul { position: relative; display: inline-block; white-space: nowrap; }
+.ul svg { position: absolute; left: -2%; width: 104%; bottom: -0.12em; height: .24em; overflow: visible; }
+.ul path { fill: none; stroke: var(--kesar); stroke-width: 5; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 
 .auth-card {
   width: min(420px, 100%);
@@ -186,4 +211,10 @@ body.auth-body {
   text-decoration-color: var(--kesar);
   text-decoration-thickness: 2px;
   text-underline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  .auth-top { padding-top: 16px; }
+  .auth-top .logo { height: 24px; }
+  .auth-title { font-size: clamp(2.6rem, 13vw, 3.5rem); }
 }
