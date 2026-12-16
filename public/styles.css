@@ -179,6 +179,8 @@ button, .btn, input { touch-action: manipulation; }
 .name-form { width: 100%; margin-top: clamp(18px, 4vh, 40px); }
 .name-form label { display: block; font: 600 clamp(1.3rem, .8rem + 1.6vh, 1.7rem)/1.2 var(--display); color: var(--charcoal); margin-bottom: 12px; }
 .name-row { display: flex; gap: 12px; }
+/* Signed in with an account name: no name box, just the play button. */
+body.named .name-form label, body.named .name-row input, body.named .google-wrap { display: none; }
 .name-row input {
   flex: 1; min-width: 0; height: clamp(52px, 7.5vh, 64px); padding: 0 24px; border-radius: 999px;
   font: 500 1.2rem var(--body); color: var(--ink); background: var(--white);

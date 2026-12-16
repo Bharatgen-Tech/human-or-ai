@@ -281,7 +281,9 @@ try {
   const Languages = require('../public/languages.js');
   const codes = Languages.LIST.map((l) => l.code);
   const voiceList = [...new Set(manifest.clips.map((c) => c.voice || c.id))].sort();
-  const langOfVoice = new Map(voiceList.map((v, i) => [v, codes[i % codes.length]]));
+  // Hindi and Tamil get 30 voices each (enough for a one-language game); the rest are spread over the other 21.
+  const others = codes.filter((c) => c !== 'hi' && c !== 'ta');
+  const langOfVoice = new Map(voiceList.map((v, i) => [v, i < 30 ? 'hi' : i < 60 ? 'ta' : others[i % others.length]]));
   const multi = { ...manifest, version: 'mlang1', clips: manifest.clips.map((c) => ({ ...c, lang: langOfVoice.get(c.voice || c.id) })) };
   const langOfClip = new Map(multi.clips.map((c) => [c.id, c.lang]));
   const withLanguages = (c) => c.route('**/clips/manifest.json', (r) => r.fulfill({ json: multi }));
@@ -304,7 +306,7 @@ try {
   await lp.goto(base);
   await lp.locator('#btn-start:not([disabled])').waitFor({ timeout: 15000 });
 
-  // Neha: English + Hindi + Tamil.
+  // Neha: one language, Hindi. Exactly one can be picked: a new tap moves the choice, tapping it again clears it.
   await lp.fill('#name-input', 'Neha');
   await lp.press('#name-input', 'Enter');
   await lp.locator('#screen-lang.active').waitFor();
@@ -312,33 +314,31 @@ try {
   assert.equal(await lp.locator('.lang-chip').count(), 23, 'English and the 22 languages');
   const [lh, linner] = await lp.evaluate(() => [document.documentElement.scrollHeight, innerHeight]);
   assert.ok(lh <= linner, `language screen is ${lh}px tall in a ${linner}px window`);
-  assert.equal(await lp.getAttribute('.lang-chip[data-lang=en]', 'aria-pressed'), 'true', 'English is always in');
-  assert.equal(await lp.getAttribute('.lang-chip[data-lang=en]', 'aria-disabled'), 'true');
-  assert.equal(await lp.isDisabled('#btn-lang-go'), true, 'needs at least one more language');
-  await lp.click('.lang-chip[data-lang=en]', { force: true }); // the chip is disabled: a click does nothing
-  assert.equal(await lp.getAttribute('.lang-chip[data-lang=en]', 'aria-pressed'), 'true', 'English cannot be switched off');
+  assert.equal(await lp.locator('.lang-chip[aria-pressed=true]').count(), 0, 'nothing picked at the start, English included');
+  assert.equal(await lp.locator('#btn-lang-all').count(), 0, 'no Pick all');
+  assert.equal(await lp.isDisabled('#btn-lang-go'), true, 'needs a language');
+  await lp.click('.lang-chip[data-lang=en]');
+  await lp.click('.lang-chip[data-lang=ta]');
+  assert.equal(await lp.locator('.lang-chip[aria-pressed=true]').count(), 1, 'one language at a time');
+  assert.equal(await lp.getAttribute('.lang-chip[data-lang=ta]', 'aria-pressed'), 'true');
+  await lp.click('.lang-chip[data-lang=ta]'); // off
   assert.equal(await lp.isDisabled('#btn-lang-go'), true);
   await lp.click('.lang-chip[data-lang=hi]');
-  await lp.click('.lang-chip[data-lang=ta]');
-  await lp.click('.lang-chip[data-lang=hi]'); // off
-  await lp.click('.lang-chip[data-lang=hi]'); // on again
   assert.equal(await lp.isDisabled('#btn-lang-go'), false);
-  assert.match(await lp.textContent('#lang-count'), /3 languages/);
+  assert.match(await lp.textContent('#lang-count'), /^Hindi it is/);
   await shot('8-languages');
   await lp.click('#btn-lang-go');
   await lp.locator('#screen-howto.active').waitFor();
   await lp.locator('#btn-go:not([disabled])').waitFor({ timeout: 15000 });
-  const nehaLangs = await lp.evaluate(() => window.__hoa.game.langs);
-  assert.deepEqual(nehaLangs, ['en', 'hi', 'ta']);
+  assert.deepEqual(await lp.evaluate(() => window.__hoa.game.langs), ['hi']);
   const neha = await gameClips(lp);
   assert.equal(neha.length, 10);
   assert.equal(new Set(neha.map((c) => c.voice)).size, 10, 'no voice twice');
-  const nehaSeen = new Set(neha.map((c) => langOfClip.get(c.id)));
-  assert.deepEqual([...nehaSeen].sort(), ['en', 'hi', 'ta'], 'only the chosen languages, and each of them plays');
+  assert.deepEqual([...new Set(neha.map((c) => langOfClip.get(c.id)))], ['hi'], 'only Hindi plays');
   await playFast(lp);
   await lp.click('#btn-end');
   await lp.locator('#screen-high.active').waitFor();
-  assert.match(await lp.textContent('#reveal li:first-child .tag'), /· (English|Hindi|Tamil)$/, 'the reveal names the language');
+  assert.doesNotMatch(await lp.textContent('#reveal li:first-child .tag'), /·/, 'one language: no language tag on each clip');
 
   // Omar: goes Back from the language screen (his name is freed), then picks everything.
   await lp.click('#btn-challenge');
@@ -352,16 +352,12 @@ try {
   await lp.fill('#name-input', 'Omar');
   await lp.press('#name-input', 'Enter');
   await lp.locator('#screen-lang.active').waitFor();
-  await lp.click('#btn-lang-all');
-  assert.match(await lp.textContent('#lang-count'), /23 languages/);
-  assert.equal(await lp.textContent('#btn-lang-all'), 'Clear');
+  await lp.click('.lang-chip[data-lang=ta]');
   await lp.click('#btn-lang-go');
   await lp.locator('#btn-go:not([disabled])').waitFor({ timeout: 15000 });
   const omar = await gameClips(lp);
-  const omarLangs = omar.map((c) => langOfClip.get(c.id));
   assert.equal(omar.length, 10);
-  assert.ok(omarLangs.includes('en'), 'English is in, even with 23 languages and 10 clips');
-  assert.equal(new Set(omarLangs).size, 10, 'ten clips, ten different languages');
+  assert.deepEqual([...new Set(omar.map((c) => langOfClip.get(c.id)))], ['ta'], 'only Tamil plays');
   assert.notDeepEqual(omar.map((c) => c.id).sort(), neha.map((c) => c.id).sort(), 'every player gets a new set');
   await lctx.close();
 
@@ -378,9 +374,10 @@ try {
   const [pw, piw] = await pp.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
   assert.ok(pw <= piw, `phone language screen: ${pw}px wide in ${piw}px`);
   await pp.tap('.lang-chip[data-lang=sat]');
+  await pp.tap('.lang-chip[data-lang=ta]');
   await pp.tap('#btn-lang-go');
   await pp.locator('#btn-go:not([disabled])').waitFor({ timeout: 15000 });
-  assert.deepEqual(await pp.evaluate(() => window.__hoa.game.langs), ['en', 'sat']);
+  assert.deepEqual(await pp.evaluate(() => window.__hoa.game.langs), ['ta']);
   await pctx.close();
 
   // The answers carry each clip's language; the scores carry the languages chosen.
@@ -388,7 +385,7 @@ try {
   const nehaRows = answersCsv.filter((r) => r.player_name === 'Neha');
   assert.equal(nehaRows.length, 10);
   for (const r of nehaRows) assert.equal(r.lang, langOfClip.get(r.clip_id), 'lang column matches the clip');
-  assert.equal((await csv('api/scores.csv?token=t')).find((r) => r.name === 'Neha').languages, 'en hi ta');
+  assert.equal((await csv('api/scores.csv?token=t')).find((r) => r.name === 'Neha').languages, 'hi');
 
   assert.deepEqual(errors, []);
   console.log('e2e: names, how-to, answering mid-clip, running clock, replays, shared deck, 8/10 and 0/10 games, score + answers, high score, challenge, leaderboard, offline claim + deal, quit, phones, language choice (laptop and phone), per-language games.');

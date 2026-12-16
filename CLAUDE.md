@@ -38,7 +38,7 @@ Run `npm test` and `npm run test:e2e` before every commit that touches `public/`
   - `cleanName` (in `public/app.js` and `lib/core.js`);
   - `formatTime` (m:ss.cc, in both files).
 - Every screen must fit a 1280×600 laptop window without scrolling, and the clip screen must fit phones down to the iPhone SE. The e2e test checks both.
-- Languages: English is always in a game; the player adds one or more. Clips carry `lang`; the language screen lists only languages that have clips. `POST /api/deal` takes `{ version, takes }` for per-language decks.
+- Languages (Kritika, 16 Dec 2026): the player picks exactly one language per game, English included. Signed in with an account name, the player isn't asked for a name. Clips carry `lang`; the language screen lists only languages that have clips. `POST /api/deal` takes `{ version, takes }` for per-language decks.
 - A clip's label never changes: human recordings are `source: "human"`, Sooktam clips are `source: "tts"`. Don't put both versions of one `voice` in a game (see `deck.js`).
 - Production data: never run the admin `reset`, delete keys, or overwrite stores without the user's explicit go-ahead. `migrate-data.mjs` only adds missing data.
 - Secrets (`ADMIN_TOKEN`, `DATABASE_URL`, `REDIS_URL` with its password, Upstash tokens) live only in environment variables or the secrets store. Never commit them or print them.
