@@ -6,7 +6,7 @@
   'use strict';
 
   const CFG = Object.assign({
-    apiUrl: '/api',
+    apiUrl: 'api',
     gameLength: 10,
     badgeThreshold: 8,
     leaderboardSize: 10,
@@ -1112,16 +1112,16 @@
   async function setupAuthChrome() {
     if (!el.authUser || !el.logoutForm) return;
     try {
-      const res = await fetch((CFG.apiBase || '') + '/api/me', { credentials: 'same-origin', cache: 'no-store' });
+      const res = await fetch((CFG.apiBase || 'api') + '/me', { credentials: 'same-origin', cache: 'no-store' });
       if (res.status === 401) {
-        window.location.href = '/login';
+        window.location.href = 'login';
         return;
       }
       if (!res.ok) return;
       const me = await res.json();
       if (!me.auth_enabled) return;
       if (!me.authenticated) {
-        window.location.href = '/login';
+        window.location.href = 'login';
         return;
       }
       el.authUser.hidden = false;

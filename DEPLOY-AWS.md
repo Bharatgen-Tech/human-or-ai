@@ -39,6 +39,7 @@ For B:
 | `ADMIN_TOKEN` | yes | Long random secret for CSV downloads and admin actions. Reuse the Vercel one if you like (Vercel → project → Settings → Environment Variables). |
 | `REDIS_URL` | option B | Redis connection URL, as above. |
 | `KV_REST_API_URL`, `KV_REST_API_TOKEN` | option A | Upstash REST URL and token (Vercel env vars of the same names, or the Upstash console). |
+| `BASE_PATH` | under a sub-path | `/human-or-ai` when the game lives at `playground.bharatgen.com/human-or-ai/` (section 4). Leave it out at the root of a domain. |
 | `PORT` | no | Port to listen on. Default `8080` locally; Docker image defaults to `8000` (same as Patram 15). |
 | `DATA_DIR` | no | Folder for option C. Default `data/` next to the code (`/data` in Docker). |
 | `CLIENT_IP_HEADER` | behind a proxy | Visitor IP for auth rate limits (e.g. `CF-Connecting-IP` on Cloudflare). |
@@ -65,7 +66,7 @@ The image follows the same deploy conventions as Patram 15: Node 22 bookworm-sli
 
 ```bash
 sudo useradd --system --home /opt/human-or-ai human-or-ai
-sudo git clone -b claude/quirky-ptolemy-r7eqwc https://github.com/Bharatgen-Tech/human-or-ai /opt/human-or-ai
+sudo git clone -b main https://github.com/Bharatgen-Tech/human-or-ai /opt/human-or-ai
 sudo chown -R human-or-ai /opt/human-or-ai
 ```
 
@@ -116,6 +117,16 @@ A Service plus your usual Ingress or ALB in front. On SIGTERM the server finishe
 - The clips (`/clips/*.mp3`) have content-hashed names and are served with a one-year cache header. A CDN (CloudFront) in front is optional.
 - For nginx as a reverse proxy, a plain `proxy_pass http://127.0.0.1:8000;` works. The API bodies are small (64 KB max).
 - Behind Cloudflare / ingress, set `CLIENT_IP_HEADER` so auth rate limits see the visitor IP.
+
+### Under a sub-path (playground.bharatgen.com/human-or-ai)
+
+1. Set `BASE_PATH=/human-or-ai` and `PUBLIC_URL=https://playground.bharatgen.com`.
+2. Route `/human-or-ai` and everything under `/human-or-ai/` to this server. Keeping the prefix is simplest: the server takes it off itself. If the proxy strips it instead, the proxy must also send `/human-or-ai` to `/human-or-ai/` (nginx: `location = /human-or-ai { return 308 /human-or-ai/; }`), or the page's links point outside the game.
+3. The server sends `/human-or-ai` to `/human-or-ai/` (the page's links are relative), keeps sign-in cookies on `Path=/human-or-ai`, and builds sign-in redirects and the Google callback with the prefix.
+4. Google sign-in: add `https://playground.bharatgen.com/human-or-ai/auth/callback` as an authorised redirect URI on the OAuth client.
+5. One leaderboard with the Vercel copy: give this server the same Upstash `KV_REST_API_URL` and `KV_REST_API_TOKEN` (option A). Then there is nothing to migrate.
+
+Check: `curl -I https://playground.bharatgen.com/human-or-ai` gives `308` to `/human-or-ai/`, and `https://playground.bharatgen.com/human-or-ai/api/health` gives `200`.
 
 ## 5. Move the data from Vercel (options B and C)
 
