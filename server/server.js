@@ -23,6 +23,7 @@ const { createFileStore } = require('../lib/file-store.js');
 const { pickStore } = require('../lib/store.js');
 const { send, run } = require('../lib/http.js');
 const auth = require('../lib/auth');
+const { BASE_PATH } = require('../lib/auth/config.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -100,6 +101,17 @@ function createServer({ store, storeKind, dataDir, adminToken = process.env.ADMI
   };
 
   const server = http.createServer(async (req, res) => {
+    // Served under a sub-path (BASE_PATH, e.g. /human-or-ai)? Take it off, so the rest of the server sees
+    // the same paths as at the root. Works whether or not the proxy in front already removed it.
+    if (BASE_PATH) {
+      const raw = new URL(req.url, 'http://local');
+      if (raw.pathname === BASE_PATH) {
+        // Without the slash, the page's relative links (api/, clips/) would point outside the game.
+        res.writeHead(308, { Location: BASE_PATH + '/' + raw.search, 'Cache-Control': 'no-store' });
+        return res.end();
+      }
+      if (raw.pathname.startsWith(BASE_PATH + '/')) req.url = req.url.slice(BASE_PATH.length);
+    }
     const url = new URL(req.url, 'http://local');
     const p = url.pathname;
 

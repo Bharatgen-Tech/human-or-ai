@@ -1,8 +1,9 @@
 // Game settings. Edit these without touching app.js.
 window.GAME_CONFIG = {
-  // Where names, answers and scores are sent. '/api' works on Vercel and with server/server.js.
+  // Where names, answers and scores are sent. 'api' (relative) works on Vercel, with server/server.js,
+  // and under a sub-path such as playground.bharatgen.com/human-or-ai/ (see BASE_PATH in DEPLOY-AWS.md).
   // Set to null to keep everything on this laptop only (names and the leaderboard then cover this laptop alone).
-  apiUrl: '/api',
+  apiUrl: 'api',
 
   // Clips per game: this many different voices, each as its human or AI version (see deck.js).
   gameLength: 10,

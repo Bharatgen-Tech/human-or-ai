@@ -1,8 +1,8 @@
 /* Sign-in pages: same BharatGen look as the game (neel / kesar, Bricolage + Inter). */
 
-@font-face { font-family: "Bricolage Grotesque"; src: url("/brand/fonts/bricolage-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
-@font-face { font-family: "Inter"; src: url("/brand/fonts/inter-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "Inter"; src: url("/brand/fonts/inter-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Bricolage Grotesque"; src: url("../brand/fonts/bricolage-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("../brand/fonts/inter-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Inter"; src: url("../brand/fonts/inter-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
 
 :root {
   --neel: #05539C;
