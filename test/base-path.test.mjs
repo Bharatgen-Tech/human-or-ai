@@ -72,9 +72,10 @@ test('sign-in redirects, links and cookies stay under the sub-path', async () =>
   const login = await get(gated + '/human-or-ai/login');
   assert.equal(login.status, 200);
   const html = await login.text();
-  assert.match(html, /href="\/human-or-ai\/auth\/auth.css"/);
+  assert.match(html, /href="\/human-or-ai\/auth\/auth.css\?v=2"/);
   assert.match(html, /href="\/human-or-ai\/brand\/fonts\/bricolage-600\.woff2"/);
   assert.match(html, /class="auth-title">Human or <span class="ul">AI\?/);
+  assert.match(html, /<path fill="none" stroke="#F59222"/);
   assert.match(html, /action="\/human-or-ai\/auth\/otp\/send"/);
   assert.doesNotMatch(html, /(href|src|action)="\/(auth|brand|login)/);
   const css = await get(gated + '/human-or-ai/auth/auth.css');

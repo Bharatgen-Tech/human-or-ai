@@ -80,7 +80,7 @@ body.auth-body {
 }
 
 .ul { position: relative; display: inline-block; white-space: nowrap; }
-.ul svg { position: absolute; left: -2%; width: 104%; bottom: -0.12em; height: .24em; overflow: visible; }
+.ul svg { position: absolute; left: -2%; width: 104%; bottom: -0.12em; height: .24em; overflow: visible; display: block; }
 .ul path { fill: none; stroke: var(--kesar); stroke-width: 5; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 
 .auth-card {
