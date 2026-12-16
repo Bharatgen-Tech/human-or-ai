@@ -217,7 +217,7 @@ npm run test:e2e    # plays full games in a laptop-sized browser: answering mid-
 
 ```
 public/            the game (index.html, app.js, deck.js, languages.js, styles.css, config.js, clips/, brand/, auth/)
-api/               Vercel functions (thin wrappers around lib/api.js) + auth.js, me.js
+api/               Vercel functions (thin wrappers around lib/api.js) + auth.js (also serves /api/me; Hobby allows 12 functions, middleware counts as one)
 lib/               API logic, stores, and lib/auth (Appwrite Google + OTP gate)
 server/server.js   standalone Node server for AWS or any other host (see DEPLOY-AWS.md)
 middleware.js      Vercel Edge bounce to /login when auth env is set

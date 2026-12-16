@@ -4,6 +4,10 @@
   "outputDirectory": "public",
   "rewrites": [
     {
+      "source": "/api/me",
+      "destination": "/api/auth?p=/api/me"
+    },
+    {
       "source": "/api/results.csv",
       "destination": "/api/results"
     },
