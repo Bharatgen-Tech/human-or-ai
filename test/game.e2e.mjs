@@ -178,7 +178,8 @@ try {
   await page.locator('#screen-high.active').waitFor();
   assert.equal(await page.textContent('#high-title'), 'The score to beat');
   assert.equal(await page.textContent('#high-name'), 'Asha');
-  assert.match(await page.textContent('#high-you'), /Ravi, you scored 0\/10 in .* #2 of 2\. The crown/);
+  assert.match(await page.textContent('#high-you'), /Ravi, you scored 0\/10 in .* #2\. The crown/);
+  assert.doesNotMatch(await page.textContent('#high-you'), /of \d+/);
   await shot('7-high-to-beat');
 
   // Offline name check: the game still starts, and the claim reaches the server later.

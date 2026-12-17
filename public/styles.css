@@ -204,7 +204,6 @@ body.named .name-form label, body.named .name-row input, body.named .google-wrap
 }
 .board-head { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: clamp(6px, 1.2vh, 12px); }
 .board-head h2 { font-size: clamp(1.4rem, .8rem + 1.6vh, 1.9rem); margin-top: 4px; }
-.board-count { font-size: .85rem; color: var(--muted); }
 .board { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .board th { font: 600 .72rem/1 var(--body); letter-spacing: .06em; text-transform: uppercase; color: var(--neel-deep); text-align: left; padding: 8px 8px; border-bottom: 1px solid rgba(5,83,156,.2); }
 .board td { padding: clamp(5px, 1vh, 9px) 8px; border-bottom: 1px solid rgba(5,83,156,.12); font-size: 1rem; }

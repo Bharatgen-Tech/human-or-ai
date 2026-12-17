@@ -30,7 +30,7 @@
     banner: $('placeholder-banner'), who: $('who'), whoName: $('who-name'),
     authUser: $('auth-user'), logout: $('btn-logout'), logoutScore: $('btn-logout-score'),
     form: $('name-form'), name: $('name-input'), start: $('btn-start'), nameErr: $('name-error'),
-    board: $('board'), boardEmpty: $('board-empty'), boardCount: $('board-count'),
+    board: $('board'), boardEmpty: $('board-empty'),
     howtoName: $('howto-name'), go: $('btn-go'),
     langName: $('lang-name'), langGrid: $('lang-grid'), langCount: $('lang-count'), langGo: $('btn-lang-go'),
     langBack: $('btn-lang-back'),
@@ -276,7 +276,6 @@
     }
     el.board.hidden = !rows.length;
     el.boardEmpty.hidden = !!rows.length;
-    el.boardCount.textContent = board.players ? board.players + (board.players === 1 ? ' player' : ' players') : '';
   }
 
   async function refreshStartBoard() {
@@ -1007,7 +1006,7 @@
     el.highName.textContent = top.name;
     el.highTime.textContent = formatTime(top.ms);
     const rank = board.me ? board.me.rank : null;
-    const place = rank ? ` That’s #${rank} of ${board.players}.` : '';
+    const place = rank ? ` That’s #${rank}.` : '';
     const tries = signedIn && board.me && board.me.attempts > 1 ? ` Attempt ${board.me.attempts}, best score kept.` : '';
     el.highYou.textContent = isTop
       ? `${game.name}, you’re on top. For now. Who dares to beat ${top.score}/${top.total}?`
