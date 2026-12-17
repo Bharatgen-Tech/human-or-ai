@@ -34,6 +34,8 @@ test('the board can show one language, and lists the languages that have scores'
   const all = core.leaderboard(rows);
   assert.deepEqual(all.top.map((r) => [r.name, r.lang]), [['Asha', 'en'], ['Ravi', 'hi'], ['Asha', 'hi'], ['Old', 'en']]);
   assert.equal(all.lang, null);
+  assert.equal(all.players, 3, 'Asha counts once though she has two rows');
+  assert.match(core.scoresCsv(rows).split('\n')[1], /,en$/, 'scores.csv ends with the language');
   assert.deepEqual(all.langs, [{ code: 'en', players: 2 }, { code: 'hi', players: 2 }]);
   const hi = core.leaderboard(rows, { lang: 'hi', me: 'asha' });
   assert.deepEqual(hi.top.map((r) => r.name), ['Ravi', 'Asha']);

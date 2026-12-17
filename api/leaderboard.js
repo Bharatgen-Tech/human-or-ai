@@ -1,4 +1,4 @@
-// GET /api/leaderboard?limit=10&me=<name>  (Vercel function)
+// GET /api/leaderboard?limit=10&me=<name>&lang=<code>  (Vercel function; lang: one language's board, or leave out for all)
 'use strict';
 const api = require('../lib/api.js');
 const store = require('../lib/host-store.js');

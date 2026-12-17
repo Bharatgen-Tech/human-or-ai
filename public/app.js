@@ -258,7 +258,7 @@
       const prev = rows.get(id);
       if (prev && (prev.score > r.score || (prev.score === r.score && prev.ms <= r.ms))) continue;
       if (!prev) unsent += 1;
-      rows.set(id, { name: r.name, key: r.name_key, lang: l, score: r.score, total: r.total, ms: r.ms, attempts: prev ? prev.attempts : 1 });
+      rows.set(id, { name: r.name, key: r.name_key, lang: l, score: r.score, total: r.total, ms: r.ms, attempts: prev ? prev.attempts + 1 : 1 });
     }
     const ranked = Array.from(rows.values()).sort((a, b) => (b.score - a.score) || (a.ms - b.ms));
     ranked.forEach((r, i) => { r.rank = i + 1; });
@@ -315,6 +315,7 @@
     const have = new Set(board.langs);
     if (board.lang) have.add(board.lang);
     const codes = HoaLanguages.LIST.map((l) => l.code).filter((c) => have.has(c));
+    codes.push(...[...have].filter((c) => c !== 'mix' && !HoaLanguages.isCode(c)).sort()); // codes the list doesn't know
     if (have.has('mix')) codes.push('mix');
     const want = ['', ...codes];
     const now = [...el.boardLang.options].map((o) => o.value);
@@ -323,11 +324,16 @@
       for (const c of want) el.boardLang.add(new Option(c ? langLabel(c) : 'All languages', c));
     }
     el.boardLang.value = board.lang || '';
-    el.boardLang.hidden = codes.length < 2 && !board.lang;
+    el.boardLang.hidden = codes.length < 2; // one language so far: nothing to pick between
   }
 
+  // Each board load gets a number, and only the newest one is drawn: a slow 20-second refresh that comes back
+  // after the player has picked another language (or after a game) can't put the old board back.
+  let boardSeq = 0;
   async function refreshStartBoard() {
-    renderBoard(await loadBoard(null, boardLang || null));
+    const mine = ++boardSeq;
+    const board = await loadBoard(null, boardLang || null);
+    if (mine === boardSeq) renderBoard(board);
   }
 
   /* ---------- clips ---------- */
@@ -338,7 +344,7 @@
   const gameSize = (langs) => Math.min(CFG.gameLength,
     HoaDeck.voiceCount(langs ? manifest.clips.filter((c) => langs.includes(HoaDeck.langOf(c))) : manifest.clips));
 
-  // The clips for one game, from the languages the player chose (English always among them). Each language has its own
+  // The clips for one game, from the language the player chose. Each language has its own
   // deck of voices: allocate() says how many voices each language gives this game, and the server hands out the next places
   // in each language's deck, so games started on different laptops at the same moment still get different voices.
   // If the server can't be reached, this laptop deals from its own decks (games on this laptop still never repeat soon).
@@ -1042,6 +1048,7 @@
     const lang = gameLang(game.langs);
     const board = await loadBoard(game.key, lang); // the score to beat is in the language just played
     boardLang = lang; // and the start screen's board opens on it for the next player
+    boardSeq += 1; // a start-screen refresh still on its way is now out of date
     el.end.disabled = false;
     el.end.innerHTML = 'End game <span aria-hidden="true">→</span>';
 
@@ -1059,7 +1066,7 @@
     el.highEyebrow.textContent = `${langLabel(lang)} leaderboard`;
     const rank = board.me ? board.me.rank : null;
     const place = rank ? ` That’s #${rank}.` : '';
-    const tries = signedIn && board.me && board.me.attempts > 1 ? ` Attempt ${board.me.attempts}, best score kept.` : '';
+    const tries = signedIn && board.me && board.me.attempts > 1 ? ` That’s ${board.me.attempts} games in ${langLabel(lang)}, best one kept.` : '';
     el.highYou.textContent = isTop
       ? `${game.name}, you’re on top in ${langLabel(lang)}. For now. Who dares to beat ${top.score}/${top.total}?`
       : `${game.name}, you scored ${mine.score}/${mine.total} in ${formatTime(mine.ms)}.${place}${tries}`
