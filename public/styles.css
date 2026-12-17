@@ -209,9 +209,16 @@ body.named .name-form label, body.named .name-row input, body.named .google-wrap
 .board td { padding: clamp(5px, 1vh, 9px) 8px; border-bottom: 1px solid rgba(5,83,156,.12); font-size: 1rem; }
 .board th:nth-child(n+3), .board td:nth-child(n+3) { text-align: right; }
 .board td:first-child { width: 2.2em; color: var(--muted); font-weight: 600; }
-.board td:nth-child(2) { font-weight: 600; color: var(--charcoal); max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board td:nth-child(2) { font-weight: 600; color: var(--charcoal); white-space: nowrap; }
+.board .b-name { display: inline-block; max-width: 9em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+/* Phones: the language goes under the name, so the name keeps its room and nothing touches the score. */
+@media (max-width: 420px) { .board .b-name { max-width: 7.5em; } .board .b-lang { display: table; margin: 3px 0 0; } }
 .board td:nth-child(3) { font-weight: 600; }
 .board .tries { margin-left: .5em; font: 500 .78em var(--body); color: var(--muted); }
+.board .b-lang { margin-left: .5em; padding: 1px 7px; border-radius: 999px; background: var(--sky); color: var(--neel-deep); font: 600 .72em var(--body); vertical-align: 1px; }
+.board-lang { font: 600 .85rem var(--body); color: var(--neel-deep); background: var(--white); border: 1px solid rgba(5,83,156,.3); border-radius: 10px; padding: 6px 28px 6px 10px; max-width: 11em; cursor: pointer; }
+.board-lang:focus-visible { outline: 3px solid var(--kesar); outline-offset: 2px; }
+.board-lang[hidden] { display: none; }
 .board td:nth-child(4) { color: var(--muted); }
 .board tr.top td { background: var(--kesar-soft); }
 .board tr.top td:first-child { color: var(--kesar-ink); }
