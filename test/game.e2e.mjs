@@ -340,10 +340,30 @@ try {
   await lp.click('#btn-end');
   await lp.locator('#screen-high.active').waitFor();
   assert.doesNotMatch(await lp.textContent('#reveal li:first-child .tag'), /·/, 'one language: no language tag on each clip');
+  // The score to beat is the Hindi one, and says so.
+  assert.equal(await lp.textContent('#high-eyebrow'), 'Hindi leaderboard');
+  assert.equal(await lp.textContent('#high-lang'), 'Hindi');
+  assert.equal(await lp.textContent('#high-name'), 'Neha');
+  const [hsh, hih] = await lp.evaluate(() => [document.documentElement.scrollHeight, innerHeight]);
+  assert.ok(hsh <= hih, `high score screen with its language: ${hsh}px tall in ${hih}px`);
+  if (shots) await lp.screenshot({ path: path.join(shots, '9-high-hindi.png') });
 
   // Omar: goes Back from the language screen (his name is freed), then picks everything.
   await lp.click('#btn-challenge');
   await lp.locator('#screen-start.active').waitFor();
+  // The board opens on Hindi, the language just played; the picker offers All plus the languages with scores.
+  await lp.locator('#board tbody tr').first().waitFor();
+  assert.equal(await lp.inputValue('#board-lang'), 'hi');
+  assert.deepEqual(await lp.locator('#board tbody tr td:nth-child(2)').allTextContents(), ['Neha']);
+  assert.deepEqual(await lp.locator('#board-lang option').allTextContents(), ['All languages', 'English', 'Hindi']);
+  // All languages: every row says which language it was played in.
+  await lp.selectOption('#board-lang', '');
+  await lp.waitForFunction(() => document.querySelectorAll('#board tbody .b-lang').length > 1);
+  const tags = await lp.locator('#board tbody .b-lang').allTextContents();
+  assert.ok(tags.includes('Hindi') && tags.includes('English'), 'language tags: ' + tags.join(', '));
+  const [lsh, lih] = await lp.evaluate(() => [document.documentElement.scrollHeight, innerHeight]);
+  assert.ok(lsh <= lih, `start screen with the language picker: ${lsh}px tall in ${lih}px`);
+  if (shots) await lp.screenshot({ path: path.join(shots, '9-board-languages.png') });
   await lp.fill('#name-input', 'Omar');
   await lp.press('#name-input', 'Enter');
   await lp.locator('#screen-lang.active').waitFor();

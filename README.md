@@ -103,7 +103,7 @@ Personal data in the game store: the **display name** on the leaderboard, option
 | `GET /api/scoreboard` | Totals per source (how often each was judged human) |
 | `GET /api/me` | Signed-in Appwrite user (or `{ auth_enabled: false }`) |
 | `GET /api/results.csv?token=…` | Every answer as CSV (needs `ADMIN_TOKEN`) |
-| `GET /api/scores.csv?token=…` | One row per player, best first: rank, name, score, time |
+| `GET /api/scores.csv?token=…` | One row per player per language (their best game in it), best first: rank, name, score, time, language |
 | `POST /api/admin` | Release a name, or reset everything (needs `ADMIN_TOKEN`) |
 | `GET /api/health` | 200 when the server can reach its storage (for load balancers; public) |
 

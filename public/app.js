@@ -30,7 +30,7 @@
     banner: $('placeholder-banner'), who: $('who'), whoName: $('who-name'),
     authUser: $('auth-user'), logout: $('btn-logout'), logoutScore: $('btn-logout-score'),
     form: $('name-form'), name: $('name-input'), start: $('btn-start'), nameErr: $('name-error'),
-    board: $('board'), boardEmpty: $('board-empty'),
+    board: $('board'), boardEmpty: $('board-empty'), boardLang: $('board-lang'),
     howtoName: $('howto-name'), go: $('btn-go'),
     langName: $('lang-name'), langGrid: $('lang-grid'), langCount: $('lang-count'), langGo: $('btn-lang-go'),
     langBack: $('btn-lang-back'),
@@ -39,8 +39,8 @@
     human: $('btn-human'), ai: $('btn-ai'), quit: $('btn-quit'),
     scoreName: $('score-name'), scoreNum: $('score-num'), scoreTotal: $('score-total'),
     msg: $('score-msg'), sub: $('score-sub'), scoreTime: $('score-time'), badge: $('badge'), reveal: $('reveal'), end: $('btn-end'),
-    highTitle: $('high-title'), highNum: $('high-num'), highTotal: $('high-total'), highName: $('high-name'),
-    highTime: $('high-time'), highYou: $('high-you'), challenge: $('btn-challenge'),
+    highEyebrow: $('high-eyebrow'), highTitle: $('high-title'), highNum: $('high-num'), highTotal: $('high-total'), highName: $('high-name'),
+    highTime: $('high-time'), highLang: $('high-lang'), highYou: $('high-you'), challenge: $('btn-challenge'),
     share: $('btn-share'), quitDialog: $('quit-dialog'), googleWrap: $('google-wrap'), googleBtn: $('google-btn'),
   };
 
@@ -222,35 +222,50 @@
   }
 
   // The leaderboard from the server, plus any scores from this laptop it doesn't have yet.
-  async function loadBoard(meKey) {
+  // The language a game was played in: its one language; none sent counts as English, several as 'mix'.
+  // lib/core.js (gameLang) works this out the same way for the server's board.
+  const gameLang = (langs) => (!langs || !langs.length ? 'en' : langs.length === 1 ? langs[0] : 'mix');
+  const langLabel = (code) => (code === 'mix' ? 'Mixed' : HoaLanguages.info(code).name);
+
+  // `lang`: one language's board (a code), or null for every language ranked together.
+  async function loadBoard(meKey, lang) {
     let server = null;
     if (API) {
       try {
-        const q = '?limit=50' + (meKey ? '&me=' + encodeURIComponent(meKey) : '');
+        const q = '?limit=50' + (meKey ? '&me=' + encodeURIComponent(meKey) : '') + (lang ? '&lang=' + encodeURIComponent(lang) : '');
         const res = await request('/leaderboard' + q, { timeout: 4000 });
         if (res.ok) server = await res.json();
       } catch (e) { /* offline: local scores only */ }
     }
     if (server && server.epoch != null) syncEpoch(String(server.epoch));
+    // One row per name per language, as on the server.
     const rows = new Map();
     for (const r of (server ? server.top : [])) {
       const n = cleanName(r.name);
-      if (n) rows.set(n.key, { name: r.name, key: n.key, score: r.score, total: r.total, ms: r.ms, attempts: r.attempts || 1 });
+      const l = r.lang || 'en';
+      if (n) rows.set(n.key + '|' + l, { name: r.name, key: n.key, lang: l, score: r.score, total: r.total, ms: r.ms, attempts: r.attempts || 1 });
     }
+    const langs = new Set((server && server.langs ? server.langs : []).map((x) => x.code));
     // Add this laptop's scores the server hasn't got yet (all of them when the server can't be reached).
     const pending = new Set(jobs.items.filter((j) => j.path === '/scores').map((j) => j.body.game_id));
     let unsent = 0;
     for (const r of localScores()) {
-      if (rows.has(r.name_key) || (server && !pending.has(r.game_id))) continue;
-      unsent += 1;
-      rows.set(r.name_key, { name: r.name, key: r.name_key, score: r.score, total: r.total, ms: r.ms });
+      const l = gameLang(r.languages);
+      const id = r.name_key + '|' + l;
+      if (server && !pending.has(r.game_id)) continue;
+      langs.add(l);
+      if (lang && l !== lang) continue;
+      const prev = rows.get(id);
+      if (prev && (prev.score > r.score || (prev.score === r.score && prev.ms <= r.ms))) continue;
+      if (!prev) unsent += 1;
+      rows.set(id, { name: r.name, key: r.name_key, lang: l, score: r.score, total: r.total, ms: r.ms, attempts: prev ? prev.attempts + 1 : 1 });
     }
     const ranked = Array.from(rows.values()).sort((a, b) => (b.score - a.score) || (a.ms - b.ms));
     ranked.forEach((r, i) => { r.rank = i + 1; });
     let me = meKey ? ranked.find((r) => r.key === meKey) || null : null;
     // Further down than the 50 rows fetched, the server says where this player stands.
     if (!me && server && server.me) me = Object.assign({ key: meKey }, server.me);
-    return { top: ranked, players: (server ? server.players : 0) + unsent, me };
+    return { top: ranked, players: (server ? server.players : 0) + unsent, me, lang: lang || null, langs: [...langs] };
   }
 
   function renderBoard(board, highlightKey) {
@@ -266,6 +281,17 @@
         td.textContent = v;
         tr.appendChild(td);
       }
+      // The name shortens itself (…) so the language and tries labels after it always show.
+      const nm = document.createElement('span');
+      nm.className = 'b-name';
+      nm.textContent = r.name;
+      tr.cells[1].replaceChildren(nm);
+      if (!board.lang) { // on the all-languages board, every score says which language it was played in
+        const tag = document.createElement('span');
+        tag.className = 'b-lang';
+        tag.textContent = langLabel(r.lang);
+        tr.cells[1].appendChild(tag);
+      }
       if (r.attempts > 1) {
         const tries = document.createElement('span');
         tries.className = 'tries';
@@ -276,10 +302,38 @@
     }
     el.board.hidden = !rows.length;
     el.boardEmpty.hidden = !!rows.length;
+    el.boardEmpty.textContent = board.lang
+      ? `No ${langLabel(board.lang)} scores yet. The crown is up for grabs.`
+      : 'No scores yet. The crown is up for grabs.';
+    renderBoardLangs(board);
   }
 
+  // The language picker above the board: "All languages", then each language that has scores, in the
+  // order of the language list. The language being shown stays listed even before it has a score.
+  let boardLang = '';
+  function renderBoardLangs(board) {
+    const have = new Set(board.langs);
+    if (board.lang) have.add(board.lang);
+    const codes = HoaLanguages.LIST.map((l) => l.code).filter((c) => have.has(c));
+    codes.push(...[...have].filter((c) => c !== 'mix' && !HoaLanguages.isCode(c)).sort()); // codes the list doesn't know
+    if (have.has('mix')) codes.push('mix');
+    const want = ['', ...codes];
+    const now = [...el.boardLang.options].map((o) => o.value);
+    if (want.join(',') !== now.join(',')) {
+      el.boardLang.innerHTML = '';
+      for (const c of want) el.boardLang.add(new Option(c ? langLabel(c) : 'All languages', c));
+    }
+    el.boardLang.value = board.lang || '';
+    el.boardLang.hidden = codes.length < 2; // one language so far: nothing to pick between
+  }
+
+  // Each board load gets a number, and only the newest one is drawn: a slow 20-second refresh that comes back
+  // after the player has picked another language (or after a game) can't put the old board back.
+  let boardSeq = 0;
   async function refreshStartBoard() {
-    renderBoard(await loadBoard(null));
+    const mine = ++boardSeq;
+    const board = await loadBoard(null, boardLang || null);
+    if (mine === boardSeq) renderBoard(board);
   }
 
   /* ---------- clips ---------- */
@@ -290,7 +344,7 @@
   const gameSize = (langs) => Math.min(CFG.gameLength,
     HoaDeck.voiceCount(langs ? manifest.clips.filter((c) => langs.includes(HoaDeck.langOf(c))) : manifest.clips));
 
-  // The clips for one game, from the languages the player chose (English always among them). Each language has its own
+  // The clips for one game, from the language the player chose. Each language has its own
   // deck of voices: allocate() says how many voices each language gives this game, and the server hands out the next places
   // in each language's deck, so games started on different laptops at the same moment still get different voices.
   // If the server can't be reached, this laptop deals from its own decks (games on this laptop still never repeat soon).
@@ -991,7 +1045,10 @@
     el.end.disabled = true;
     el.end.textContent = 'Saving…';
     await jobs.settle(3000); // let this score reach the server, so the board is up to date
-    const board = await loadBoard(game.key);
+    const lang = gameLang(game.langs);
+    const board = await loadBoard(game.key, lang); // the score to beat is in the language just played
+    boardLang = lang; // and the start screen's board opens on it for the next player
+    boardSeq += 1; // a start-screen refresh still on its way is now out of date
     el.end.disabled = false;
     el.end.innerHTML = 'End game <span aria-hidden="true">→</span>';
 
@@ -1005,11 +1062,13 @@
     el.highTotal.textContent = top.total;
     el.highName.textContent = top.name;
     el.highTime.textContent = formatTime(top.ms);
+    el.highLang.textContent = langLabel(lang);
+    el.highEyebrow.textContent = `${langLabel(lang)} leaderboard`;
     const rank = board.me ? board.me.rank : null;
     const place = rank ? ` That’s #${rank}.` : '';
-    const tries = signedIn && board.me && board.me.attempts > 1 ? ` Attempt ${board.me.attempts}, best score kept.` : '';
+    const tries = signedIn && board.me && board.me.attempts > 1 ? ` That’s ${board.me.attempts} games in ${langLabel(lang)}, best one kept.` : '';
     el.highYou.textContent = isTop
-      ? `${game.name}, you’re on top. For now. Who dares to beat ${top.score}/${top.total}?`
+      ? `${game.name}, you’re on top in ${langLabel(lang)}. For now. Who dares to beat ${top.score}/${top.total}?`
       : `${game.name}, you scored ${mine.score}/${mine.total} in ${formatTime(mine.ms)}.${place}${tries}`
         + (ownCrown ? ` Your best, ${top.score}/${top.total}, still holds the crown.` : ' The crown is still up for grabs.');
 
@@ -1172,6 +1231,7 @@
     refreshStartBoard();
     // Keep the board fresh while the start screen waits for the next player (other laptops may be playing).
     setInterval(() => { if (current() === 'screen-start' && !document.hidden) refreshStartBoard(); }, 20000);
+    el.boardLang.addEventListener('change', () => { boardLang = el.boardLang.value; refreshStartBoard(); });
 
     fetch('clips/manifest.json', { cache: 'no-cache' })
       .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
